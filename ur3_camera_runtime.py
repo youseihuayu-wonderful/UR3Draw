@@ -13,7 +13,7 @@ import mujoco
 import numpy as np
 from PIL import Image, ImageDraw
 
-from camera_feedback_experiment import BOX_SIZE_M, DEPOSITION_GAIN, make_target, planner_settings
+from camera_targets import CameraDrawing, load_drawing
 from camera_feedback_runtime import CameraFeedbackSource
 from ur3_draw.brush_planning.glyph_placement import GlyphPlacement
 from ur3_draw.config.brush_config import BrushConfig
@@ -209,7 +209,7 @@ class UR3CameraSimulation:
     only original planning computations and waits for the main-thread source.
     """
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, drawing: CameraDrawing | None = None) -> None:
         self._thread = threading.current_thread()
         if self._thread is not threading.main_thread():
             raise RuntimeError("UR3CameraSimulation must be created on the main thread for OpenGL")
@@ -224,12 +224,16 @@ class UR3CameraSimulation:
         root = Path(root).resolve()
         brush = BrushConfig.load(root / BRUSH)
         self._nominal = PencilConfig.load(root / PENCIL)
-        physical = replace(self._nominal, wear_coefficient=self._nominal.wear_coefficient * DEPOSITION_GAIN)
+        self._drawing = drawing if drawing is not None else load_drawing("geometry")
+        physical = replace(self._nominal,
+                           wear_coefficient=self._nominal.wear_coefficient * self._drawing.deposition_gain)
         self._planning_cell = Workcell(root, brush, self._nominal, PencilSetup.plain())
         self._physical_cell = Workcell(root, brush, physical, PencilSetup.plain())
-        self._settings, self._target = planner_settings(), make_target()
+        self._settings, self._target = self._drawing.settings, self._drawing.target
         centre = np.asarray(self._planning_cell.canvas.canvas_map.ur3_centre_xy, dtype=float)
-        self._placement = GlyphPlacement(top_left_xy=centre - BOX_SIZE_M / 2.0, size=BOX_SIZE_M)
+        extent = self._drawing.size_m * np.asarray(self._target.shape, dtype=float) / max(self._target.shape)
+        self._extent_mm = tuple(float(value * 1000.0) for value in extent)
+        self._placement = GlyphPlacement(top_left_xy=centre - extent / 2.0, size=self._drawing.size_m)
         self._box = SketchBox(self._planning_cell, self._nominal, self._placement, self._target.shape)
         self._builder = GlideTargetBuilder(self._planning_cell.canvas, self._nominal,
                                            self._settings.motion, self._settings.contour_force,
@@ -435,6 +439,9 @@ class UR3CameraSimulation:
         observation = source.snapshots[-1] if source.latest_observation is not None else None
         now = float(data.time)
         return dict(mode="camera", robot="UR3", status=self._status, phase=self._phase,
+                    target_id=self._drawing.key, target_title=self._drawing.title,
+                    target_description=self._drawing.description, target_shape=self._target.shape,
+                    drawing_extent_mm=self._extent_mm,
                     step=self._step, total_steps=self._step if self._status == "complete" else None,
                     simulation_time_s=now, stroke_index=self._stroke_index,
                     strokes_total=self._settings.max_strokes, strokes_started=self._strokes_started,
@@ -459,14 +466,19 @@ class UR3CameraSimulation:
                   fill=(25, 35, 50))
         draw.text((336, 12), "Latest camera observation", fill=(25, 35, 50))
         reading = self._source.latest_observation
+        height, width = self._target.shape
+        scale = 288.0 / max(height, width)
+        tile_size = (max(1, round(width * scale)), max(1, round(height * scale)))
         for x, values in ((16, self._goal if self._goal is not None else self._target.darkness), (336, reading)):
+            left, top = x + (288 - tile_size[0]) // 2, 40 + (288 - tile_size[1]) // 2
             if values is None:
-                draw.rectangle((x, 40, x + 287, 327), fill=(225, 230, 237))
-                draw.text((x + 34, 172), "Waiting for real camera capture", fill=(65, 75, 90))
+                draw.rectangle((left, top, left + tile_size[0] - 1, top + tile_size[1] - 1),
+                               fill=(225, 230, 237))
+                draw.text((left + 12, 172), "Waiting for camera capture", fill=(65, 75, 90))
             else:
                 gray = np.rint(255.0 * (1.0 - np.clip(values, 0.0, 1.0))).astype(np.uint8)
-                tile = Image.fromarray(gray).resize((288, 288), Image.Resampling.NEAREST)
-                panel.paste(tile, (x, 40))
+                tile = Image.fromarray(gray).resize(tile_size, Image.Resampling.NEAREST)
+                panel.paste(tile, (left, top))
         draw.text((16, 342), "Darkness: white 0, black 1", fill=(65, 75, 90))
         if reading is not None:
             observation = self._source.snapshots[-1]

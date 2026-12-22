@@ -112,6 +112,16 @@ bash run.sh --mode camera
 
 Open the printed local URL and click **Start drawing**. The overview and wrist streams render the current robot state throughout approaching, drawing, lifting and returning to the survey pose. The goal/observation panel changes only when a new calibrated camera reading is available; the interface reports its age, drawing batch, planner reads, sensed force and depth correction.
 
+The default `geometry` target is a shaded rectangle with a circular feature, not a finished artwork. To draw a full-composition Mona Lisa study instead:
+
+```bash
+bash run.sh --mode camera --target mona-lisa
+```
+
+This keeps the face, hands, clothing and landscape, preserves the portrait aspect ratio, and centres the drawing on the paper. The input is reduced to 256 pixels on its longer side, the drawing is 160 mm tall, and the original 16-step planner has a maximum budget of 4,000 strokes. It uses a nominal pencil rather than the geometry experiment's deliberately weakened graphite transfer. This is a grayscale pencil interpretation, not a color oil-painting reproduction or a promise of original-level facial detail.
+
+Mona Lisa requests **8× wall-clock speed** by default. `--speed 1` selects unaccelerated scheduling; `--speed` accepts 0.25–20. Acceleration changes when control rows are scheduled, not their simulated duration: every physics row, survey move and camera observation still executes. Rendering remains approximately 10 Hz, actual throughput depends on computation, and a full portrait takes substantially longer than the geometric test. The online trajectory has no known completion time in advance.
+
 The upstream planner runs on a worker that waits for the main thread to finish each physical batch and supply the measured image. The worker never touches MuJoCo or OpenGL. Pause freezes physics and captures; resume continues without skipping rows. Reset cancels pending planner work and creates a clean run. The total online trajectory is not known in advance, so the progress bar shows the stroke budget, not a fabricated completion percentage.
 
 The live overview uses a separate display camera and does not alter the sensing camera's calibration. Live runs retain the latest observation, not a recording or an episode-length camera buffer. Use the recorded experiment below when raw artifacts are needed. Planning and full-resolution image processing can briefly slow wall-clock motion; the displayed simulation time is authoritative.
@@ -122,6 +132,8 @@ A fast-stepped native-physics check covers motion, pause/resume/reset, camera re
 env -u PYTHONPATH -u MUJOCO_GL OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
   UR3Draw/.venv/bin/python check_camera_live.py
 ```
+
+Add `--portrait-smoke` to exercise the full Mona Lisa composition at 64 pixels / 64 mm with a reduced stroke budget. This check covers uncropped loading, centred rectangular placement, aspect-preserving previews and real camera-driven replanning; it is not a visual-quality assessment of the full-sized portrait.
 
 ### Recorded comparison
 
@@ -181,6 +193,8 @@ The comparison is written to `UR3Draw/runs/learn/01_yong_replay/yong_comparison.
 | `run.sh` | Launch the local viewer with the isolated environment. |
 | `ur3_sim_runtime.py` | Own the MuJoCo rig, trajectory execution and executed-tip ink. |
 | `ur3_camera_runtime.py` | Step live pencil dynamics and coordinate camera-fed planning without blocking controls. |
+| `camera_targets.py` | Reproducible geometric and full-composition portrait profiles. |
+| `media/mona-lisa.jpg` | Public-domain reference image for the portrait target. |
 | `check_camera_live.py` | Exercise actual live-runtime motion, control transitions, observations and cancellation. |
 | `ur3_sim_viewer.py` | Main-thread physics/rendering, queued HTTP controls, SSE state and JPEG streams. |
 | `ur3_sim_viewer.html` | English-language live interface. |
@@ -206,6 +220,10 @@ The physics and OpenGL contexts stay on the main thread. HTTP threads only enque
 | GET | `/frame/overview.jpg`, `/frame/wrist.jpg`, `/frame/ink.jpg` | Most recently rendered JPEG snapshots. |
 
 A control response of HTTP 202 means the command is queued. The published simulation state confirms execution. Cross-origin browser control requests are rejected.
+
+## Artwork attribution
+
+The bundled Mona Lisa reference is the 500-pixel-wide thumbnail of [Mona Lisa, by Leonardo da Vinci, from C2RMF retouched](https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg) on Wikimedia Commons. The painting is by Leonardo da Vinci; the photographic source is C2RMF, and the digital enhancement is credited to Dcoetzee. The Commons file page identifies the painting and faithful reproduction as public domain and records the retoucher's worldwide public-domain release. The downloaded reference is kept whole; grayscale conversion and resizing occur when the target is loaded.
 
 ## Upstream pins and attribution
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 import faulthandler
 import hashlib
 import json
@@ -21,9 +22,11 @@ if sys.platform == "darwin":
 import numpy as np
 
 from camera_feedback_experiment import (
-    BLANK_CAMERA_MAE_LIMIT, BLANK_CAMERA_MEAN_LIMIT, GRID_SHAPE,
+    BLANK_CAMERA_MAE_LIMIT, BLANK_CAMERA_MEAN_LIMIT,
     MIN_JOINT_EXCURSION_RAD,
 )
+from camera_targets import CameraDrawing, load_drawing
+from sketch_targets.image_file import FULL, ImageFileTarget
 from ur3_camera_runtime import UR3CameraSimulation
 from ur3_draw.runtime.drawing_env import CAM_HIGH
 from ur3_draw.runtime.episode_runner import CONTROL_FREQ
@@ -203,7 +206,7 @@ def complete_loop(checks: Checks) -> dict:
         joints_high = np.maximum(joints_high, joints)
         if state["observations"] > before["observations"]:
             reading, image = source.latest_observation, source.latest_image
-            require(reading is not None and reading.shape == GRID_SHAPE
+            require(reading is not None and reading.shape == source.shape
                     and np.isfinite(reading).all() and not reading.flags.writeable,
                     "Camera grid is missing, mutable or nonfinite")
             require(image is not None and image.shape == (*FEEDBACK_SIZE, 3)
@@ -229,7 +232,7 @@ def complete_loop(checks: Checks) -> dict:
             require(state["observation_sha256"] == before["observation_sha256"],
                     "Observation changed without a real camera capture")
         for read in source.feedback_log[audited_reads:]:
-            require(read["read"] == audited_reads + 1 and tuple(read["shape"]) == GRID_SHAPE
+            require(read["read"] == audited_reads + 1 and tuple(read["shape"]) == source.shape
                     and read["snapshot"] in hashes
                     and read["observation_sha256"] == hashes[read["snapshot"]],
                     "Planner consumed an unaudited or stale camera grid")
@@ -272,15 +275,44 @@ def complete_loop(checks: Checks) -> dict:
                                        "strokes_started", "camera_error_mae", "max_tip_error_mm")}
 
 
-def run(root: Path, max_events: int) -> dict:
+def portrait_smoke_drawing() -> CameraDrawing:
+    drawing = load_drawing("mona-lisa")
+    source = drawing.target.source
+    width, height = source.file_size_px
+    require(source.crop_box == (0, 0, width, height), "Portrait target cropped the composition")
+    require(drawing.target.subject.all(), "Portrait mask removed part of the painting")
+    require(abs(drawing.target.shape[1] / drawing.target.shape[0] - width / height)
+            <= 1.0 / max(drawing.target.shape), "Portrait loader changed the aspect ratio")
+    # The same full composition at a smaller scale keeps this control check quick.
+    small = ImageFileTarget.load(Path(source.path), 64, FULL)
+    target = replace(small, name=drawing.target.name, subject=np.ones(small.shape, dtype=np.bool_))
+    settings = replace(drawing.settings, steps=4, dark_layers=2, max_strokes=240)
+    return replace(drawing, target=target, size_m=0.064, settings=settings)
+
+
+def run(root: Path, max_events: int, profile: CameraDrawing | None = None) -> dict:
     require(threading.current_thread() is threading.main_thread(), "Checks must own the main thread")
     baseline = set(threading.enumerate())
-    simulation = UR3CameraSimulation(root)
+    simulation = UR3CameraSimulation(root, profile)
     try:
         checks = Checks(simulation, max_events)
         ready = checks.ready()
         initial_joints = np.asarray(ready["joints_rad"])
         initial_views = check_views(simulation)
+        if profile is not None:
+            box = simulation._box
+            extent = box.extent(simulation._placement, profile.target.shape)
+            centre = np.asarray(simulation._planning_cell.canvas.canvas_map.ur3_centre_xy)
+            require(np.allclose(simulation._placement.top_left_xy + extent / 2, centre),
+                    "Rectangular portrait is not centred on the paper")
+            require(np.all(extent < simulation._planning_cell.canvas.paper.size_xy),
+                    "Portrait extends beyond the actual paper")
+            tile = initial_views["ink"][40:328, 16:304]
+            gray = (tile[:, :, 0] == tile[:, :, 1]) & (tile[:, :, 1] == tile[:, :, 2])
+            rows, cols = np.nonzero(gray)
+            ratio = (cols.max() - cols.min() + 1) / (rows.max() - rows.min() + 1)
+            require(abs(ratio - profile.target.shape[1] / profile.target.shape[0]) <= 1 / 288,
+                    "Portrait preview is stretched or cropped")
         simulation.command("start")
         drawing = checks.until(lambda state: state["phase"] == "draw" and state["target_force_N"] > 0,
                                "active drawing")
@@ -346,6 +378,8 @@ def positive_int(value: str) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent / "UR3Draw")
+    parser.add_argument("--portrait-smoke", action="store_true",
+                        help="Check the full Mona Lisa composition at 64 px / 64 mm with a smaller stroke budget")
     parser.add_argument("--max-events", type=positive_int, default=20000,
                         help="Finite tick budget across all cases (default: 20000)")
     parser.add_argument("--timeout", type=positive_int, default=90,
@@ -356,7 +390,8 @@ def main() -> int:
     # and exits nonzero without requiring another Python thread to acquire the GIL.
     faulthandler.dump_traceback_later(args.timeout, exit=True)
     try:
-        result = run(args.root.resolve(), args.max_events)
+        drawing = portrait_smoke_drawing() if args.portrait_smoke else None
+        result = run(args.root.resolve(), args.max_events, drawing)
     finally:
         faulthandler.cancel_dump_traceback_later()
     result["wall_seconds"] = round(time.monotonic() - started, 3)

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 import json
+import math
 from pathlib import Path
 import queue
 import signal
@@ -21,6 +22,7 @@ from urllib.parse import urlsplit
 import numpy as np
 from PIL import Image
 
+from camera_targets import TARGET_NAMES
 from ur3_sim_runtime import UR3Simulation
 
 
@@ -54,11 +56,13 @@ class Publications:
         self.condition = threading.Condition()
         self.closing = threading.Event()
         self.stop_requested = False
+        self.requested_speed = 1.0
         self.current: Snapshot | None = None
 
     def publish(self, state: dict[str, object], frames: dict[str, bytes] | None = None) -> None:
         state_json = json.dumps(
-            state, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+            {**state, "requested_speed": self.requested_speed},
+            ensure_ascii=False, allow_nan=False, separators=(",", ":")
         ).encode("utf-8")
         with self.condition:
             old = self.current
@@ -296,6 +300,7 @@ def run_loop(simulation: Simulation, publications: Publications, commands: queue
     fault: str | None = None
     next_tick = time.monotonic()
     next_render = next_tick
+    control_interval = CONTROL_INTERVAL / publications.requested_speed
 
     def publish_error(exc: Exception) -> None:
         nonlocal state, fault, dirty
@@ -357,7 +362,7 @@ def run_loop(simulation: Simulation, publications: Publications, commands: queue
             except Exception as exc:
                 publish_error(exc)
             # Never skip trajectory rows or execute a backlog of catch-up ticks.
-            next_tick = tick_started + CONTROL_INTERVAL
+            next_tick = tick_started + control_interval
         if dirty and time.monotonic() >= next_render:
             try:
                 frames = encode_frames(simulation)
@@ -379,13 +384,29 @@ def port_number(value: str) -> int:
     return port
 
 
+def speed_factor(value: str) -> float:
+    try:
+        speed = float(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("Speed must be a number") from exc
+    if not math.isfinite(speed) or not 0.25 <= speed <= 20.0:
+        raise argparse.ArgumentTypeError("Speed must be finite and between 0.25 and 20")
+    return speed
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Local UR3Draw MuJoCo viewer (simulation, not a physical robot)")
     parser.add_argument("--port", type=port_number, default=0, help="Local HTTP port; default selects an available port")
     parser.add_argument("--mode", choices=("brush", "camera"), default="brush",
                         help="Brush calligraphy or live pencil camera-feedback drawing")
+    parser.add_argument("--target", choices=TARGET_NAMES, default="geometry",
+                        help="Camera-mode target; Mona Lisa keeps the full composition")
+    parser.add_argument("--speed", type=speed_factor, default=None,
+                        help="Requested wall-clock speed, without skipping physics rows; default: 1, Mona Lisa: 8")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent / "UR3Draw", help="Upstream UR3Draw directory")
     args = parser.parse_args()
+    if args.mode != "camera" and args.target != "geometry":
+        parser.error("--target is only available with --mode camera")
     publications = Publications()
     commands: queue.Queue[str] = queue.Queue(maxsize=32)
     simulation: Simulation | None = None
@@ -402,10 +423,14 @@ def main() -> int:
         html = Path(__file__).with_suffix(".html").read_bytes()
         server = ViewerServer(args.port, publications, commands, html)
         if args.mode == "camera":
+            from camera_targets import load_drawing
             from ur3_camera_runtime import UR3CameraSimulation
-            simulation = UR3CameraSimulation(args.root.resolve())
+            drawing = load_drawing(args.target)
+            simulation = UR3CameraSimulation(args.root.resolve(), drawing)
+            publications.requested_speed = drawing.recommended_speed if args.speed is None else args.speed
         else:
             simulation = UR3Simulation(args.root.resolve())
+            publications.requested_speed = 1.0 if args.speed is None else args.speed
         frames = encode_frames(simulation)
         publications.publish(simulation.state(), frames)
         server_thread = threading.Thread(
