@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>UR3 - Live Calligraphy Simulation</title>
+<style>
+:root { color-scheme: dark; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; background: #0b1018; color: #e8eef6; --muted: #94a4b9; --line: #263347; --green: #7be4c2; --amber: #ffc87a; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 18px; }
+main { max-width: 980px; margin: auto; }
+header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+h1 { margin: 0; font-size: 23px; letter-spacing: -.5px; font-weight: 650; }
+h1 span { color: var(--green); }
+p { margin: 5px 0 0; }
+.subtitle, .note, .caption, .message { color: var(--muted); font-size: 12px; line-height: 1.6; }
+.badge { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 6px 9px; border: 1px solid var(--line); border-radius: 20px; font-size: 11px; color: var(--amber); background: #141e2c; }
+.badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.badge.live { color: var(--green); }
+.panel { background: #131c29; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.camera { margin: 0; position: relative; background: #080d14; }
+.camera img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.scene { aspect-ratio: 16 / 9; }
+.scene img { position: absolute; inset: 0; }
+.camera figcaption { position: absolute; left: 9px; top: 9px; border: 1px solid #ffffff1a; border-radius: 6px; background: #09101bd9; padding: 4px 8px; font-size: 11px; color: #d8e3f1; pointer-events: none; }
+.camera .frame-status { position: absolute; left: 9px; right: 9px; bottom: 9px; background: #181a20dc; padding: 6px 8px; border-radius: 5px; font-size: 11px; color: var(--amber); }
+.frame-status:empty { display: none; }
+.views { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border-top: 1px solid var(--line); }
+.views .camera { aspect-ratio: 4 / 3; min-width: 0; }
+.views img { position: absolute; inset: 0; }
+.transport { margin-top: 12px; padding: 13px; }
+.controls { display: grid; grid-template-columns: 1.6fr 1fr 1fr 1fr; gap: 7px; }
+button { border: 1px solid #3b4d65; border-radius: 7px; padding: 10px 5px; background: #1e2b3d; color: #eef4fd; font: inherit; font-size: 13px; cursor: pointer; touch-action: manipulation; }
+button.primary { background: #87e7c8; border-color: #87e7c8; color: #08251c; font-weight: 650; }
+button:not(:disabled):hover { filter: brightness(1.12); }
+button:focus-visible { outline: 2px solid #b6fff0; outline-offset: 3px; }
+button:disabled { opacity: .4; cursor: not-allowed; }
+.message { min-height: 20px; margin-top: 8px; overflow-wrap: anywhere; }
+.message.warning { color: var(--amber); }
+.progress-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; font-size: 12px; }
+#status { color: var(--green); font-weight: 600; }
+#status.error { color: #ff9f9f; }
+#steps { font-variant-numeric: tabular-nums; color: var(--muted); }
+progress { appearance: none; display: block; width: 100%; height: 5px; margin-top: 9px; border: 0; border-radius: 4px; overflow: hidden; background: #263347; }
+progress::-webkit-progress-bar { background: #263347; }
+progress::-webkit-progress-value { background: var(--green); transition: width .12s linear; }
+progress::-moz-progress-bar { background: var(--green); }
+.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; margin: 14px 0 0; }
+.metrics > div { min-width: 0; }
+dt { font-size: 11px; color: var(--muted); line-height: 1.5; }
+dd { font-size: 16px; line-height: 1.5; font-weight: 550; margin: 3px 0 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+dd small { font-size: 10px; color: var(--muted); font-weight: 400; }
+.diagnostics { margin-top: 12px; padding: 12px 13px; }
+.diagnostics h2 { margin: 0 0 10px; font-size: 12px; font-weight: 550; color: #c8d6e8; }
+.diagnostic-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 0; }
+.diagnostic-grid dd { font-size: 14px; }
+.joints { margin-top: 11px; padding-top: 10px; border-top: 1px solid var(--line); }
+.joint-values { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 7px; font-size: 10px; color: var(--muted); }
+.joint-values span { text-align: center; background: #0e1723; padding: 6px 2px; border-radius: 5px; }
+.joint-values b { display: block; margin-top: 4px; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: #d4e2f4; }
+.error-box { margin-top: 12px; padding: 11px 13px; border: 1px solid #793c49; background: #321d29; border-radius: 8px; color: #ffb9c2; font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+[hidden] { display: none !important; }
+footer { padding: 11px 1px 2px; }
+.disconnected .camera img { opacity: .65; }
+@media (max-width: 380px) { body { padding: 10px; } h1 { font-size: 20px; } .controls { grid-template-columns: 1fr 1fr; } .metrics { grid-template-columns: 1fr 1fr; } .joint-values { grid-template-columns: repeat(3, 1fr); } .badge { font-size: 10px; padding: 5px 7px; } }
+@media (min-width: 740px) { .cameras { display: grid; grid-template-columns: 2fr 1fr; } .views { grid-template-columns: 1fr; border-top: 0; border-left: 1px solid var(--line); } .views .camera { aspect-ratio: auto; } }
+@media (prefers-reduced-motion: reduce) { progress::-webkit-progress-value { transition: none; } }
+</style>
+</head>
+<body class="disconnected">
+<main>
+<header>
+  <div><h1><span>UR3</span> · Write Yong</h1><p class="subtitle">Live MuJoCo simulation · Not a physical robot</p></div>
+  <span id="connection" class="badge" role="status" aria-live="polite">Connecting</span>
+</header>
+<section class="panel cameras" aria-label="Live simulation views">
+  <figure class="camera scene">
+    <img id="overview" alt="Current MuJoCo rendering of the UR3 workcell">
+    <figcaption>UR3 overview · Live simulation</figcaption><span class="frame-status" id="overview-status">Waiting for a frame</span>
+  </figure>
+  <div class="views">
+    <figure class="camera"><img id="wrist" alt="Current robot wrist camera view"><figcaption>Wrist camera</figcaption><span class="frame-status" id="wrist-status">Waiting for a frame</span></figure>
+    <figure class="camera"><img id="ink" alt="Current ink from the executed brush-tip trajectory"><figcaption>Ink · Executed brush motion</figcaption><span class="frame-status" id="ink-status">Waiting for a frame</span></figure>
+  </div>
+</section>
+<section class="panel transport" aria-label="Simulation controls and progress">
+  <div class="controls">
+    <button class="primary" data-action="start" title="Clear the canvas and execute the five-stroke trajectory from the beginning" disabled>Write Yong</button>
+    <button data-action="pause" disabled>Pause</button>
+    <button data-action="resume" disabled>Resume</button>
+    <button data-action="reset" title="Clear the canvas and restore the initial pose" disabled>Reset</button>
+  </div>
+  <p id="message" class="message" role="status" aria-live="polite">Connecting to the local simulation service...</p>
+  <div class="progress-top"><span id="status">Waiting for state</span><span id="steps">— / — steps</span></div>
+  <progress id="progress" value="0" max="1" aria-label="Executed control steps"></progress>
+  <dl class="metrics">
+    <div><dt>Simulation time</dt><dd><span id="simulation-time">—</span> <small>s</small></dd></div>
+    <div><dt>Current stroke</dt><dd id="stroke">—</dd></div>
+    <div><dt>Brush-tip error</dt><dd><span id="tip-error">—</span> <small>mm</small></dd></div>
+  </dl>
+</section>
+<div id="error" class="error-box" role="alert" hidden></div>
+<section class="panel diagnostics" aria-label="Measured simulation diagnostics">
+  <h2>Diagnostics <span class="caption">· Live dynamics / Not a recorded video</span></h2>
+  <dl class="diagnostic-grid">
+    <div><dt>IK nonconvergence</dt><dd id="ik-failures">—</dd></div>
+    <div><dt>Arm collision steps</dt><dd id="contact-steps">—</dd></div>
+    <div><dt>Ink pixels</dt><dd id="ink-pixels">—</dd></div>
+  </dl>
+  <p class="caption" style="margin-top:10px">Maximum brush-tip error <span id="max-error">—</span> mm</p>
+  <div class="joints"><div class="caption">Actual right-arm joint angles · rad</div>
+    <div class="joint-values" id="joints"><span>J1<b>—</b></span><span>J2<b>—</b></span><span>J3<b>—</b></span><span>J4<b>—</b></span><span>J5<b>—</b></span><span>J6<b>—</b></span></div>
+  </div>
+</section>
+<footer class="note"><div>20 Hz control target · Approximately 10 Hz rendering · Simulation time is authoritative</div><div>Paused frames stay visible. Completed runs do not restart automatically.<span id="engine"></span></div></footer>
+<noscript><div class="error-box">Enable JavaScript to view live state and control the simulation.</div></noscript>
+</main>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const labels = {ready: "Ready", running: "Writing", paused: "Paused", complete: "Complete", error: "Simulation error"};
+const descriptions = {
+  ready: "Click Write Yong to start the physics simulation.",
+  running: "Executing the trajectory. Pause at any time; resuming does not skip steps.",
+  paused: "Physics stepping is paused. Resume continues from this state.",
+  complete: "The trajectory is complete. Write Yong clears the canvas and starts again.",
+  error: "The simulation has stopped. Inspect the error below before resetting."
+};
+const buttons = [...document.querySelectorAll("button[data-action]")];
+const jointValues = [...document.querySelectorAll("#joints b")];
+const views = ["overview", "wrist", "ink"];
+const images = Object.fromEntries(views.map(view => [view, {failed: false, timer: null, delay: 1500}]));
+let state = null;
+let connected = false;
+let pending = false;
+let lastSeen = 0;
+let stateSerial = 0;
+let closing = false;
+
+function number(value, digits = 0) {
+  return typeof value === "number" && Number.isFinite(value) ? value.toFixed(digits) : "—";
+}
+function message(text, warning = false) {
+  byId("message").textContent = text;
+  byId("message").classList.toggle("warning", warning);
+}
+function updateControls() {
+  for (const button of buttons) {
+    const action = button.dataset.action;
+    button.disabled = !connected || !state || pending
+      || (action === "pause" && state.status !== "running")
+      || (action === "resume" && state.status !== "paused");
+  }
+}
+function updateImageStatus(view) {
+  byId(`${view}-status`).textContent = !connected
+    ? "State disconnected · The frame may be stale"
+    : images[view].failed ? "Image disconnected · Reconnecting" : "";
+}
+function connection(value, text) {
+  connected = value;
+  byId("connection").textContent = text;
+  byId("connection").classList.toggle("live", value);
+  document.body.classList.toggle("disconnected", !value);
+  for (const view of views) updateImageStatus(view);
+  updateControls();
+}
+function renderState(current) {
+  state = current;
+  stateSerial++;
+  byId("status").textContent = labels[state.status] || String(state.status);
+  byId("status").classList.toggle("error", state.status === "error");
+  byId("steps").textContent = `${number(state.step)} / ${number(state.total_steps)} steps`;
+  byId("progress").max = Number.isFinite(state.total_steps) && state.total_steps > 0 ? state.total_steps : 1;
+  byId("progress").value = Number.isFinite(state.step) ? state.step : 0;
+  byId("simulation-time").textContent = number(state.simulation_time_s, 2);
+  byId("stroke").textContent = typeof state.stroke_index === "number"
+    ? state.stroke_index >= 0 ? `${state.stroke_index + 1} / ${number(state.strokes_total)} strokes` : "Lift / travel"
+    : "—";
+  byId("tip-error").textContent = number(state.tip_error_mm, 3);
+  byId("max-error").textContent = number(state.max_tip_error_mm, 3);
+  byId("ik-failures").textContent = number(state.ik_nonconverged);
+  byId("contact-steps").textContent = number(state.contact_steps);
+  byId("ink-pixels").textContent = number(state.ink_pixels);
+  jointValues.forEach((node, index) => { node.textContent = number(state.joints_rad?.[index], 3); });
+  byId("engine").textContent = state.engine_version ? ` MuJoCo ${state.engine_version}` : "";
+  byId("error").hidden = !state.error;
+  byId("error").textContent = state.error ? `Simulation error: ${state.error}\nValues and images may show the last successful update.` : "";
+  if (!pending) message(descriptions[state.status] || "Received actual simulation state.", state.status === "error");
+  updateControls();
+}
+function startImage(view) {
+  if (closing) return;
+  const item = images[view];
+  if (item.timer !== null) { clearTimeout(item.timer); item.timer = null; }
+  byId(view).src = `/stream/${view}?connection=${Date.now()}`;
+}
+for (const view of views) {
+  const image = byId(view);
+  image.addEventListener("load", () => {
+    images[view].failed = false;
+    images[view].delay = 1500;
+    updateImageStatus(view);
+  });
+  image.addEventListener("error", () => {
+    const item = images[view];
+    item.failed = true;
+    updateImageStatus(view);
+    if (!closing && item.timer === null) {
+      item.timer = setTimeout(() => startImage(view), item.delay);
+      item.delay = Math.min(item.delay * 2, 8000);
+    }
+  });
+  startImage(view);
+}
+
+const events = new EventSource("/events");
+events.addEventListener("state", event => {
+  try {
+    const current = JSON.parse(event.data);
+    if (!current || typeof current.status !== "string") throw new Error("Invalid state format");
+    const wasConnected = connected;
+    const hadState = state !== null;
+    lastSeen = Date.now();
+    connection(true, "Live");
+    renderState(current);
+    if (!wasConnected) {
+      for (const view of views) if (hadState || images[view].failed) startImage(view);
+    }
+  } catch (error) {
+    connection(false, "Invalid state");
+    message(`Cannot read simulation state: ${error.message}`, true);
+  }
+});
+events.addEventListener("heartbeat", () => {
+  lastSeen = Date.now();
+  if (state && !connected) {
+    connection(true, "Live");
+    for (const view of views) startImage(view);
+    message(descriptions[state.status] || "State connection restored.", state.status === "error");
+  }
+});
+events.onerror = () => {
+  connection(false, "Disconnected · Reconnecting");
+  message("Local service disconnected. Showing the last state; controls resume after reconnection.", true);
+};
+const watchdog = setInterval(() => {
+  if (connected && Date.now() - lastSeen > 20000) {
+    connection(false, "Connection timed out");
+    message("No service heartbeat. The displayed state does not prove that the simulation is still running.", true);
+  }
+}, 2000);
+
+for (const button of buttons) {
+  button.addEventListener("click", async () => {
+    if (!connected || pending) return;
+    pending = true;
+    updateControls();
+    const serial = stateSerial;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    message("Sending control request...");
+    try {
+      const response = await fetch("/api/control", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({action: button.dataset.action}), signal: controller.signal
+      });
+      const reply = await response.json();
+      if (!response.ok) throw new Error(reply.error || `HTTP ${response.status}`);
+      message(stateSerial > serial
+        ? descriptions[state.status] || "Received actual state."
+        : "Request queued; waiting for execution and an actual state update.", state?.status === "error");
+    } catch (error) {
+      message(error.name === "AbortError"
+        ? "Control request timed out. Check the actual state to determine whether it executed."
+        : `Control request not confirmed: ${error.message}. Check the actual state.`, true);
+    } finally {
+      clearTimeout(timeout);
+      pending = false;
+      updateControls();
+    }
+  });
+}
+window.addEventListener("pagehide", () => {
+  closing = true;
+  events.close();
+  clearInterval(watchdog);
+  for (const view of views) {
+    if (images[view].timer !== null) clearTimeout(images[view].timer);
+    byId(view).removeAttribute("src");
+  }
+});
+window.addEventListener("pageshow", event => { if (event.persisted) window.location.reload(); });
+</script>
+</body>
+</html>

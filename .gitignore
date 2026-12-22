@@ -1,0 +1,12 @@
+# Upstream source, environments and downloaded task data stay local.
+UR3Draw/
+UR3Draw.download.*/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+runs/
+ur3_live_view.png
+.DS_Store
+.env
+.env.*
