@@ -2,7 +2,13 @@
 
 An independent, English-language learning interface for reproducing a UR3 brush-writing simulation with MuJoCo 3.17.0. It runs real robot dynamics and renders the resulting brush motion; it is not a prerecorded animation.
 
-The original robotics project is [UR3Draw by Jingwu Luo](https://github.com/luo-jingw/UR3Draw). This repository contains the learning interface and launch tools, not a redistributed copy of the upstream source, task data or research history. Setup downloads those dependencies at fixed revisions into a Git-ignored directory.
+The simulation uses [UR3Draw as an upstream dependency](https://github.com/luo-jingw/UR3Draw). This repository contains the learning interface and launch tools, not a redistributed copy of the upstream source, task data or research history. Setup downloads those dependencies at fixed revisions into a Git-ignored directory.
+
+## Simulation demo
+
+![UR3 brush-writing simulation with workcell, wrist-camera and executed-ink views](media/ur3-simulation.gif)
+
+Recorded from MuJoCo physics steps, not a physical robot. The animation plays at 10 frames per simulated second and loops for preview; the interactive viewer does not automatically restart completed runs.
 
 ## What runs
 
@@ -99,7 +105,7 @@ A control response of HTTP 202 means the command is queued. The published simula
 
 | Dependency | Revision |
 | --- | --- |
-| [Jingwu Luo / UR3Draw](https://github.com/luo-jingw/UR3Draw) | `3b7bccbb0dd0ff9b1e4ec3fbfbb31fc24cbc7d5f` |
+| [UR3Draw](https://github.com/luo-jingw/UR3Draw) | `3b7bccbb0dd0ff9b1e4ec3fbfbb31fc24cbc7d5f` |
 | [Qxjyqzw / BURGER](https://github.com/Qxjyqzw/BURGER) | `dc9f782e432a4b3c2a3a319a4a57286fc8922225` |
 
 These are fixed reproduction versions, not a claim to track the latest upstream work. The wrapper changes overview-camera framing in memory but does not edit upstream source or robot assets. The published text and interface are English; the calligraphy target remains task data downloaded separately.
