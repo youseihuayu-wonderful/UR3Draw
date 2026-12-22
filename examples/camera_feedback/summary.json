@@ -1,0 +1,744 @@
+{
+  "schema_version": 1,
+  "experiment": "UR3 camera feedback under hidden pencil deposition inefficiency",
+  "environment": {
+    "python": "3.12.13",
+    "platform": "Darwin",
+    "architecture": "arm64",
+    "mujoco": "3.17.0",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "pillow": "13.0.0",
+    "scikit_image": "0.26.0",
+    "upstream_commit": "3b7bccbb0dd0ff9b1e4ec3fbfbb31fc24cbc7d5f"
+  },
+  "protocol": {
+    "sensor_enabled": true,
+    "camera_size": [
+      1080,
+      1920
+    ],
+    "camera": "cam_high",
+    "camera_pose": "Original upstream calibrated pose and FOV; no overview reframing",
+    "deposition_gain": 0.6,
+    "nominal_pencil": {
+      "tip_offset": 0.05,
+      "diameter": 0.0075,
+      "length": 0.13,
+      "rgba": [
+        0.93,
+        0.74,
+        0.16,
+        1.0
+      ],
+      "holder_stiffness": 4000.0,
+      "max_depth": 0.01,
+      "tip_radius": 0.0003,
+      "wear_coefficient": 2500.0,
+      "min_slide": 1e-05,
+      "saturation_graphite": 1.0,
+      "max_darkness": 0.85,
+      "graphite_rgb": [
+        0.1,
+        0.1,
+        0.11
+      ],
+      "paper_px_per_m": 8000.0,
+      "wear_model": "archard",
+      "cone_half_angle_deg": 10.0
+    },
+    "physical_pencil": {
+      "tip_offset": 0.05,
+      "diameter": 0.0075,
+      "length": 0.13,
+      "rgba": [
+        0.93,
+        0.74,
+        0.16,
+        1.0
+      ],
+      "holder_stiffness": 4000.0,
+      "max_depth": 0.01,
+      "tip_radius": 0.0003,
+      "wear_coefficient": 1500.0,
+      "min_slide": 1e-05,
+      "saturation_graphite": 1.0,
+      "max_darkness": 0.85,
+      "graphite_rgb": [
+        0.1,
+        0.1,
+        0.11
+      ],
+      "paper_px_per_m": 8000.0,
+      "wear_model": "archard",
+      "cone_half_angle_deg": 10.0
+    },
+    "pencil_wear": false,
+    "sharpening": false,
+    "stations": false,
+    "pencil_length_known": true,
+    "box_size_mm": 32.0,
+    "grid_shape": [
+      64,
+      64
+    ],
+    "blur_sigma_mm": 1.0,
+    "blur_mode": "reflect",
+    "blur_truncate_sigma": 4.0,
+    "darkness_units": "Dimensionless, 0 paper / 1 black",
+    "score_reference": "Exact ToneGoal.goal array returned inside upstream LoopPlanner.plan",
+    "goal_ceiling": 0.5162566304039926,
+    "goal_sha256": "fd6f925f957e8e6aa1104b5a1560d5fd012a373a79572d006b08359a677f123f",
+    "target": {
+      "kind": "procedural_shaded_geometry",
+      "revision": 1
+    },
+    "target_name": "shaded_rectangle_and_disk",
+    "input_darkness_sha256": "70660f3ec38e0d255dde60066921677c93d04476b824ccef73d5559247bd67d3",
+    "placement": {
+      "top_left_xy_m": [
+        0.27900000000000025,
+        -0.015999999999999556
+      ],
+      "size_m": 0.032
+    },
+    "planner": {
+      "kind": "loop",
+      "line_map": {
+        "sigma_px": 1.0,
+        "k": 1.6,
+        "tau": 1.0,
+        "epsilon": -0.005,
+        "min_component_px": 20
+      },
+      "contour_tolerance": 0.0005,
+      "min_contour_length": 0.003,
+      "contour_force": 8.0,
+      "contour_reach": 0.001,
+      "goal": {
+        "low_pct": 0.5,
+        "high_pct": 99.5,
+        "subject_pcts": [
+          15.0,
+          50.0,
+          95.0
+        ],
+        "subject_mid": 0.3,
+        "mix_sigma": 0.004,
+        "detail_factor": 1.8,
+        "guided_radius": 0.003,
+        "guided_eps": 0.05,
+        "base_gain": 0.85,
+        "detail_gain_max": 3.0,
+        "detail_limit": 0.06,
+        "noise_sigma": 0.00025
+      },
+      "dark_layers": 4,
+      "steps": 8,
+      "scale_max": 0.003,
+      "scale_min": 0.0006,
+      "spacing_max": 0.0012,
+      "spacing_min": 0.00084,
+      "turns": [
+        0.0,
+        25.0,
+        -25.0,
+        12.5,
+        -12.5,
+        20.0,
+        -20.0,
+        6.0
+      ],
+      "forces": [
+        2.5,
+        4.0,
+        6.0
+      ],
+      "margin": 0.03,
+      "detail_area": 4e-06,
+      "detail_delta": 0.03,
+      "compare_eps": 0.0025,
+      "coverage_area": 5e-07,
+      "min_line": 0.002,
+      "direction_sigma": 0.002,
+      "direction_min_weight": 4.0,
+      "background_deg": 45.0,
+      "direction_bin_deg": 60.0,
+      "min_zone_area": 0.0004,
+      "direction_grid_step": 4,
+      "max_hatch_gap": 0.001,
+      "max_strokes": 120,
+      "backdrop": {
+        "band": 0.01,
+        "min_part": 1.0,
+        "min_width": 0.003,
+        "outline_smooth": 1.5,
+        "outline_tolerance": 0.0008,
+        "edge_min": 0.0025,
+        "first_gap": 0.0006,
+        "gap_growth": 1.3,
+        "shrink": 0.92,
+        "overhang": 0.15,
+        "length_jitter": 0.15,
+        "shift_jitter": 0.1,
+        "seed": 7,
+        "force_step": 0.5
+      },
+      "glide": {
+        "entry_length": 0.001,
+        "exit_length": 0.001,
+        "hop_ratio": 0.25,
+        "hop_min": 0.001,
+        "hop_max": 0.003,
+        "follow_base": true,
+        "extend": 0.001,
+        "base_offset": -0.11235,
+        "contour_spacing": 0.001,
+        "corner_dwell": 6,
+        "corner_angle": 0.5
+      },
+      "max_mark_diameter": 0.000625,
+      "motion": {
+        "spacing": 0.002,
+        "travel_step": 0.01,
+        "lift_height": 0.003,
+        "approach_height": 0.001,
+        "approach_step": 0.001,
+        "plunge_step": 0.001,
+        "rise_step": 0.001,
+        "dwell_steps": 0,
+        "depth_lead_steps": 1
+      },
+      "grades": [],
+      "layer_tables": "configs/pencil_layers.json",
+      "calibration": null,
+      "sharpen_radius": 0.0,
+      "min_gain": 0.01
+    },
+    "force_loop_enabled": true,
+    "force_loop": {
+      "gain": 0.3,
+      "max_offset": 0.003,
+      "tare_height": 0.003
+    },
+    "force_noise_seed": 5,
+    "sensor_seed": 4,
+    "camera_source": {
+      "camera": "cam_high",
+      "camera_size": [
+        1080,
+        1920
+      ],
+      "camera_fovy_deg": 42.57,
+      "sensor_seed": 4,
+      "force_noise_seed": 5,
+      "reading": "signed",
+      "force_loop": {
+        "gain": 0.3,
+        "max_offset": 0.003,
+        "tare_height": 0.003
+      },
+      "camera_pose": "unchanged upstream",
+      "calibration_files": {
+        "configs/sensor.json": "d63db005514bb9fd00e2777f3244fad3a997b231430ab86af2c77bd1564ca14d",
+        "configs/paper_view_sensor_flat.json": "63fc1a6947c1f8eacf6a013f21a954e291834888023be10fb03122ed130b4a4a",
+        "configs/paper_view_sensor_flat_1920x1080.png": "4a933bb68470612ef36a973feffa6e471c41166003068afe68715e8c55e89ac1"
+      }
+    },
+    "control_hz": 20,
+    "physics_substeps": 30,
+    "settle_rows": 10,
+    "survey_xy_m": [
+      0.25,
+      -0.19
+    ],
+    "survey_height_m": 0.1,
+    "settings_selection": "Fixed before execution; no outcome-based tuning",
+    "baseline": "Nominal ReplaySource iterative planning completed before any physical execution; each original SketchPlan group executed with survey and camera capture, never read by planner",
+    "feedback": "LoopPlanner receives signed calibrated camera grids only; actual ink is scoring-only",
+    "validation_thresholds": {
+      "blank_camera_absolute_mean": 0.03,
+      "blank_camera_mae": 0.05,
+      "minimum_joint_excursion_rad": 0.01,
+      "minimum_final_ink_mean": 0.0001
+    }
+  },
+  "input_image": "input.png",
+  "goal_image": "goal.png",
+  "goal_array": "goal.npy",
+  "validation": {
+    "passed": true,
+    "checks": [
+      "identical_camera_calibration_sensor_seeds_and_force_settings",
+      "runtime_uses_predeclared_force_settings",
+      "model_planned:missing_paper_rejected",
+      "model_planned:wrong_sized_rgb_rejected",
+      "model_planned:nominal_held_tip_and_empty_tray",
+      "model_planned:initial_ink_blank",
+      "model_planned:blank_camera_calibrated",
+      "model_planned:actual_ink_deposited",
+      "model_planned:group_boundaries_and_observation_pauses_retained",
+      "model_planned:physical_survey_and_settling_between_groups",
+      "model_planned:bounded_stroke_budget",
+      "model_planned:no_ik_failures_or_arm_contacts",
+      "model_planned:finite_control_trace",
+      "model_planned:actual_joint_motion",
+      "model_planned:bounded_active_force_correction",
+      "model_planned:finite_camera_observations",
+      "model_planned:feedback_read_audit_count",
+      "model_planned:feedback_read_audit_matches_saved_observations",
+      "model_planned:observation_digests_match_saved_grids",
+      "model_planned:no_physical_camera_reads_in_planning",
+      "camera_feedback:missing_paper_rejected",
+      "camera_feedback:wrong_sized_rgb_rejected",
+      "camera_feedback:exact_planner_goal_matches",
+      "camera_feedback:nominal_held_tip_and_empty_tray",
+      "camera_feedback:initial_ink_blank",
+      "camera_feedback:blank_camera_calibrated",
+      "camera_feedback:actual_ink_deposited",
+      "camera_feedback:group_boundaries_and_observation_pauses_retained",
+      "camera_feedback:physical_survey_and_settling_between_groups",
+      "camera_feedback:bounded_stroke_budget",
+      "camera_feedback:no_ik_failures_or_arm_contacts",
+      "camera_feedback:finite_control_trace",
+      "camera_feedback:actual_joint_motion",
+      "camera_feedback:bounded_active_force_correction",
+      "camera_feedback:finite_camera_observations",
+      "camera_feedback:feedback_read_audit_count",
+      "camera_feedback:feedback_read_audit_matches_saved_observations",
+      "camera_feedback:observation_digests_match_saved_grids",
+      "camera_feedback:genuine_camera_feedback_calls",
+      "camera_feedback:decisions_link_to_consumed_camera_readings",
+      "same_pre_observation_drawing_decisions",
+      "post_observation_coordinates_or_forces_differ",
+      "only_graphite_transfer_coefficient_differs"
+    ],
+    "failures": []
+  },
+  "decision_comparison": {
+    "shared_post_observation_strokes_compared": 74,
+    "changed_coordinates_or_forces": 70,
+    "first_changed_decision": {
+      "layer": 0,
+      "ordinal": 0,
+      "camera_group": 1,
+      "camera_snapshot": 1,
+      "observation_sha256": "ea0b75845432b61ddede9eef9c08b176103ad92a1796a55502d851526aef192e",
+      "model_stroke": {
+        "kind": "hatch",
+        "layer": 0,
+        "grade": null,
+        "points_m": [
+          [
+            0.2893752304137132,
+            -0.008800208749918095
+          ],
+          [
+            0.2852116374215953,
+            -0.004636615757800153
+          ]
+        ],
+        "forces_N": [
+          2.5
+        ]
+      },
+      "camera_stroke": {
+        "kind": "hatch",
+        "layer": 0,
+        "grade": null,
+        "points_m": [
+          [
+            0.28521047451462495,
+            -0.00633250912567756
+          ],
+          [
+            0.28866749087432225,
+            -0.009789525485374831
+          ]
+        ],
+        "forces_N": [
+          2.5
+        ]
+      }
+    },
+    "criterion": "Different coordinates or forces at a shared hatch-layer ordinal after a drawn-paper reading"
+  },
+  "limitations": [
+    "Simulation only, not physical robot footage or hardware validation.",
+    "One procedural target and one paired seed sequence; no statistical robustness claim.",
+    "Graphite transfer mismatch is not mechanical pencil wear; geometry and compliance are unchanged.",
+    "Both conditions retain wrist-force feedback, including the model-planned condition.",
+    "Camera feedback can change stroke counts and simulated duration within the same maximum budget.",
+    "Camera snapshots are batch observations, not continuous video.",
+    "Negative or mixed score differences are retained; validation does not require improvement.",
+    "Synthetic paper force sensing does not model all physical arm-contact dynamics."
+  ],
+  "cases": [
+    {
+      "id": "model_planned",
+      "label": "Model-planned execution",
+      "directory": "model_planned",
+      "trace": "trace.csv",
+      "strokes_file": "strokes.json",
+      "snapshots": [
+        {
+          "index": 0,
+          "strokes": 0,
+          "control_steps": 10,
+          "time_s": 0.49999999999999806,
+          "camera": "camera_00.png",
+          "observation": "observed_00.npy",
+          "ink": "ink_00.npy",
+          "observation_image": "observed_00.png",
+          "ink_image": "ink_00.png",
+          "observation_sha256": "f338b075d9d884948d3d3d124354af155bcc6727d4574d36454aea15547d8bbc",
+          "camera_ink_mae": 0.02147415408443425,
+          "camera_mean": 0.0005965348912455458,
+          "ink_mean": 0.0,
+          "ink_mae": 0.1360117248316359,
+          "ink_blurred_mae": 0.13601172483163593,
+          "camera_mae": 0.14576568093739595,
+          "camera_blurred_mae": 0.1379768048045743
+        },
+        {
+          "index": 1,
+          "strokes": 1,
+          "control_steps": 369,
+          "time_s": 18.44999999999946,
+          "camera": "camera_01.png",
+          "observation": "observed_01.npy",
+          "ink": "ink_01.npy",
+          "observation_image": "observed_01.png",
+          "ink_image": "ink_01.png",
+          "observation_sha256": "ea0b75845432b61ddede9eef9c08b176103ad92a1796a55502d851526aef192e",
+          "camera_ink_mae": 0.026739023552765775,
+          "camera_mean": 0.01064888573894688,
+          "ink_mean": 0.010510549380905291,
+          "ink_mae": 0.12823318081004376,
+          "ink_blurred_mae": 0.12555206417427606,
+          "camera_mae": 0.13757528351939477,
+          "camera_blurred_mae": 0.12845428202143966
+        },
+        {
+          "index": 2,
+          "strokes": 23,
+          "control_steps": 969,
+          "time_s": 48.44999999997218,
+          "camera": "camera_02.png",
+          "observation": "observed_02.npy",
+          "ink": "ink_02.npy",
+          "observation_image": "observed_02.png",
+          "ink_image": "ink_02.png",
+          "observation_sha256": "5dbf553fe8188872e5c7509c6a71a451a0643246bf30ec123f573ce414a65a8a",
+          "camera_ink_mae": 0.032709541887775404,
+          "camera_mean": 0.04632773936157385,
+          "ink_mean": 0.04778374251704458,
+          "ink_mae": 0.09669042753051588,
+          "ink_blurred_mae": 0.08882219142139548,
+          "camera_mae": 0.10580778637089136,
+          "camera_blurred_mae": 0.0934829184022149
+        },
+        {
+          "index": 3,
+          "strokes": 40,
+          "control_steps": 1488,
+          "time_s": 74.39999999994858,
+          "camera": "camera_03.png",
+          "observation": "observed_03.npy",
+          "ink": "ink_03.npy",
+          "observation_image": "observed_03.png",
+          "ink_image": "ink_03.png",
+          "observation_sha256": "91d805108f941b7e2de669c4ce9ee93502ecd730c5c114d485d792d90522e59d",
+          "camera_ink_mae": 0.03441331084269546,
+          "camera_mean": 0.07225112862617929,
+          "ink_mean": 0.07179485345802306,
+          "ink_mae": 0.0754194643518766,
+          "ink_blurred_mae": 0.06558595880446605,
+          "camera_mae": 0.08424933780475677,
+          "camera_blurred_mae": 0.07005139923668616
+        },
+        {
+          "index": 4,
+          "strokes": 60,
+          "control_steps": 1980,
+          "time_s": 98.9999999999262,
+          "camera": "camera_04.png",
+          "observation": "observed_04.npy",
+          "ink": "ink_04.npy",
+          "observation_image": "observed_04.png",
+          "ink_image": "ink_04.png",
+          "observation_sha256": "2f4cefb4a39eb8a2662239a03b1c44056153d603832de7bef9a7e36cc1976582",
+          "camera_ink_mae": 0.034229718001064266,
+          "camera_mean": 0.08597185040890143,
+          "ink_mean": 0.08633451650482649,
+          "ink_mae": 0.062210224786639554,
+          "ink_blurred_mae": 0.051754970452517465,
+          "camera_mae": 0.07232891639461551,
+          "camera_blurred_mae": 0.058154707595942295
+        },
+        {
+          "index": 5,
+          "strokes": 75,
+          "control_steps": 2412,
+          "time_s": 120.59999999990656,
+          "camera": "camera_05.png",
+          "observation": "observed_05.npy",
+          "ink": "ink_05.npy",
+          "observation_image": "observed_05.png",
+          "ink_image": "ink_05.png",
+          "observation_sha256": "ac274c7e0d286ef69f9ddc6b15310e7be32f3c368228e01b89e4c3121251342d",
+          "camera_ink_mae": 0.035358397580023425,
+          "camera_mean": 0.09271458942187889,
+          "ink_mean": 0.09360848514798692,
+          "ink_mae": 0.05498718924111527,
+          "ink_blurred_mae": 0.04460564150204727,
+          "camera_mae": 0.06552546715264373,
+          "camera_blurred_mae": 0.050934389943872574
+        }
+      ],
+      "metrics": {
+        "final_ink_mae": 0.05498718924111527,
+        "final_ink_blurred_mae": 0.04460564150204727,
+        "final_camera_mae": 0.06552546715264373,
+        "final_camera_blurred_mae": 0.050934389943872574
+      },
+      "execution": {
+        "control_steps": 2412,
+        "simulated_seconds": 120.59999999990656,
+        "strokes": 75,
+        "batches": 5,
+        "feedback_reads": 0,
+        "ik_nonconverged": 0,
+        "arm_contact_steps": 0,
+        "offset_limit_pressed_rows": 0,
+        "max_offset_mm": 0.5603608199144561,
+        "pressed_measured_force_mae_N": 0.517578666202948,
+        "planner_read_calls": 8
+      },
+      "camera": {
+        "camera": "cam_high",
+        "camera_size": [
+          1080,
+          1920
+        ],
+        "camera_fovy_deg": 42.57,
+        "sensor_seed": 4,
+        "force_noise_seed": 5,
+        "reading": "signed",
+        "force_loop": {
+          "gain": 0.3,
+          "max_offset": 0.003,
+          "tare_height": 0.003
+        },
+        "camera_pose": "unchanged upstream",
+        "calibration_files": {
+          "configs/sensor.json": "d63db005514bb9fd00e2777f3244fad3a997b231430ab86af2c77bd1564ca14d",
+          "configs/paper_view_sensor_flat.json": "63fc1a6947c1f8eacf6a013f21a954e291834888023be10fb03122ed130b4a4a",
+          "configs/paper_view_sensor_flat_1920x1080.png": "4a933bb68470612ef36a973feffa6e471c41166003068afe68715e8c55e89ac1"
+        }
+      }
+    },
+    {
+      "id": "camera_feedback",
+      "label": "Camera feedback",
+      "directory": "camera_feedback",
+      "trace": "trace.csv",
+      "strokes_file": "strokes.json",
+      "snapshots": [
+        {
+          "index": 0,
+          "strokes": 0,
+          "control_steps": 10,
+          "time_s": 0.49999999999999806,
+          "camera": "camera_00.png",
+          "observation": "observed_00.npy",
+          "ink": "ink_00.npy",
+          "observation_image": "observed_00.png",
+          "ink_image": "ink_00.png",
+          "observation_sha256": "f338b075d9d884948d3d3d124354af155bcc6727d4574d36454aea15547d8bbc",
+          "camera_ink_mae": 0.02147415408443425,
+          "camera_mean": 0.0005965348912455458,
+          "ink_mean": 0.0,
+          "ink_mae": 0.1360117248316359,
+          "ink_blurred_mae": 0.13601172483163593,
+          "camera_mae": 0.14576568093739595,
+          "camera_blurred_mae": 0.1379768048045743
+        },
+        {
+          "index": 1,
+          "strokes": 1,
+          "control_steps": 369,
+          "time_s": 18.44999999999946,
+          "camera": "camera_01.png",
+          "observation": "observed_01.npy",
+          "ink": "ink_01.npy",
+          "observation_image": "observed_01.png",
+          "ink_image": "ink_01.png",
+          "observation_sha256": "ea0b75845432b61ddede9eef9c08b176103ad92a1796a55502d851526aef192e",
+          "camera_ink_mae": 0.026739023552765775,
+          "camera_mean": 0.01064888573894688,
+          "ink_mean": 0.010510549380905291,
+          "ink_mae": 0.12823318081004376,
+          "ink_blurred_mae": 0.12555206417427606,
+          "camera_mae": 0.13757528351939477,
+          "camera_blurred_mae": 0.12845428202143966
+        },
+        {
+          "index": 2,
+          "strokes": 24,
+          "control_steps": 987,
+          "time_s": 49.34999999997136,
+          "camera": "camera_02.png",
+          "observation": "observed_02.npy",
+          "ink": "ink_02.npy",
+          "observation_image": "observed_02.png",
+          "ink_image": "ink_02.png",
+          "observation_sha256": "98b7a86a5b27bb5ec3f8be13275a617321523c4086d662c8b18924de05563da4",
+          "camera_ink_mae": 0.03288550613997862,
+          "camera_mean": 0.04769599961612667,
+          "ink_mean": 0.04912243196834991,
+          "ink_mae": 0.09552531656573743,
+          "ink_blurred_mae": 0.08748293575786834,
+          "camera_mae": 0.1045062311838586,
+          "camera_blurred_mae": 0.09211172738678655
+        },
+        {
+          "index": 3,
+          "strokes": 43,
+          "control_steps": 1557,
+          "time_s": 77.84999999994544,
+          "camera": "camera_03.png",
+          "observation": "observed_03.npy",
+          "ink": "ink_03.npy",
+          "observation_image": "observed_03.png",
+          "ink_image": "ink_03.png",
+          "observation_sha256": "e862c2f2207a8a51e3f4c0162945f13da47396b883e4a8e9c26256dd5747f83d",
+          "camera_ink_mae": 0.03474774294634313,
+          "camera_mean": 0.07882311771377506,
+          "ink_mean": 0.0782548846528705,
+          "ink_mae": 0.07059262818898505,
+          "ink_blurred_mae": 0.05926633717582794,
+          "camera_mae": 0.07868083718218373,
+          "camera_blurred_mae": 0.06378208668496346
+        },
+        {
+          "index": 4,
+          "strokes": 66,
+          "control_steps": 2114,
+          "time_s": 105.69999999992011,
+          "camera": "camera_04.png",
+          "observation": "observed_04.npy",
+          "ink": "ink_04.npy",
+          "observation_image": "observed_04.png",
+          "ink_image": "ink_04.png",
+          "observation_sha256": "816e2fdd31f0e8016a0662603b73d61b57735cba8fd131cbcd31a64ee5ba7fb3",
+          "camera_ink_mae": 0.034862965055440495,
+          "camera_mean": 0.09792059663911262,
+          "ink_mean": 0.09832450083603023,
+          "ink_mae": 0.05432408850814034,
+          "ink_blurred_mae": 0.04063918600929766,
+          "camera_mae": 0.062934434720197,
+          "camera_blurred_mae": 0.04739903997046556
+        },
+        {
+          "index": 5,
+          "strokes": 84,
+          "control_steps": 2602,
+          "time_s": 130.09999999989793,
+          "camera": "camera_05.png",
+          "observation": "observed_05.npy",
+          "ink": "ink_05.npy",
+          "observation_image": "observed_05.png",
+          "ink_image": "ink_05.png",
+          "observation_sha256": "ffb71a72b854fd392090e04b94aa2bca75a5d9eef4f5701072f86dc51e8fe871",
+          "camera_ink_mae": 0.035897254382377335,
+          "camera_mean": 0.11178264068104393,
+          "ink_mean": 0.11272333810756122,
+          "ink_mae": 0.042231360706540884,
+          "ink_blurred_mae": 0.027684088050584178,
+          "camera_mae": 0.0511171605036552,
+          "camera_blurred_mae": 0.034536014175554366
+        },
+        {
+          "index": 6,
+          "strokes": 105,
+          "control_steps": 3116,
+          "time_s": 155.79999999987456,
+          "camera": "camera_06.png",
+          "observation": "observed_06.npy",
+          "ink": "ink_06.npy",
+          "observation_image": "observed_06.png",
+          "ink_image": "ink_06.png",
+          "observation_sha256": "3e7fd3ee8b6c50d4d1c164ad7a2d1a7b20cc504f9b23496b5f9c4594195523f4",
+          "camera_ink_mae": 0.03589038094178597,
+          "camera_mean": 0.12332136041746243,
+          "ink_mean": 0.12432424546384824,
+          "ink_mae": 0.033553202084766115,
+          "ink_blurred_mae": 0.018431461181931313,
+          "camera_mae": 0.0421375806750589,
+          "camera_blurred_mae": 0.024626090984262602
+        },
+        {
+          "index": 7,
+          "strokes": 120,
+          "control_steps": 3559,
+          "time_s": 177.9499999998544,
+          "camera": "camera_07.png",
+          "observation": "observed_07.npy",
+          "ink": "ink_07.npy",
+          "observation_image": "observed_07.png",
+          "ink_image": "ink_07.png",
+          "observation_sha256": "e08855e5c0f0b9fab8101b51da2c92043762da98bb4f5a77f0324d4dc59234f1",
+          "camera_ink_mae": 0.03555592267910537,
+          "camera_mean": 0.12973294233430718,
+          "ink_mean": 0.130143207022889,
+          "ink_mae": 0.03071922002612331,
+          "ink_blurred_mae": 0.014387020457645706,
+          "camera_mae": 0.03774962433479961,
+          "camera_blurred_mae": 0.02083883866258325
+        }
+      ],
+      "metrics": {
+        "final_ink_mae": 0.03071922002612331,
+        "final_ink_blurred_mae": 0.014387020457645706,
+        "final_camera_mae": 0.03774962433479961,
+        "final_camera_blurred_mae": 0.02083883866258325
+      },
+      "execution": {
+        "control_steps": 3559,
+        "simulated_seconds": 177.9499999998544,
+        "strokes": 120,
+        "batches": 7,
+        "feedback_reads": 6,
+        "ik_nonconverged": 0,
+        "arm_contact_steps": 0,
+        "offset_limit_pressed_rows": 0,
+        "max_offset_mm": 0.5918766290434337,
+        "pressed_measured_force_mae_N": 0.5269607245923307,
+        "planner_read_calls": 6
+      },
+      "camera": {
+        "camera": "cam_high",
+        "camera_size": [
+          1080,
+          1920
+        ],
+        "camera_fovy_deg": 42.57,
+        "sensor_seed": 4,
+        "force_noise_seed": 5,
+        "reading": "signed",
+        "force_loop": {
+          "gain": 0.3,
+          "max_offset": 0.003,
+          "tare_height": 0.003
+        },
+        "camera_pose": "unchanged upstream",
+        "calibration_files": {
+          "configs/sensor.json": "d63db005514bb9fd00e2777f3244fad3a997b231430ab86af2c77bd1564ca14d",
+          "configs/paper_view_sensor_flat.json": "63fc1a6947c1f8eacf6a013f21a954e291834888023be10fb03122ed130b4a4a",
+          "configs/paper_view_sensor_flat_1920x1080.png": "4a933bb68470612ef36a973feffa6e471c41166003068afe68715e8c55e89ac1"
+        }
+      }
+    }
+  ]
+}

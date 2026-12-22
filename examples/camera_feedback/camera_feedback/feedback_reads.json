@@ -1,0 +1,56 @@
+[
+  {
+    "read": 1,
+    "snapshot": 1,
+    "observation_sha256": "ea0b75845432b61ddede9eef9c08b176103ad92a1796a55502d851526aef192e",
+    "shape": [
+      64,
+      64
+    ]
+  },
+  {
+    "read": 2,
+    "snapshot": 2,
+    "observation_sha256": "98b7a86a5b27bb5ec3f8be13275a617321523c4086d662c8b18924de05563da4",
+    "shape": [
+      64,
+      64
+    ]
+  },
+  {
+    "read": 3,
+    "snapshot": 3,
+    "observation_sha256": "e862c2f2207a8a51e3f4c0162945f13da47396b883e4a8e9c26256dd5747f83d",
+    "shape": [
+      64,
+      64
+    ]
+  },
+  {
+    "read": 4,
+    "snapshot": 4,
+    "observation_sha256": "816e2fdd31f0e8016a0662603b73d61b57735cba8fd131cbcd31a64ee5ba7fb3",
+    "shape": [
+      64,
+      64
+    ]
+  },
+  {
+    "read": 5,
+    "snapshot": 5,
+    "observation_sha256": "ffb71a72b854fd392090e04b94aa2bca75a5d9eef4f5701072f86dc51e8fe871",
+    "shape": [
+      64,
+      64
+    ]
+  },
+  {
+    "read": 6,
+    "snapshot": 6,
+    "observation_sha256": "3e7fd3ee8b6c50d4d1c164ad7a2d1a7b20cc504f9b23496b5f9c4594195523f4",
+    "shape": [
+      64,
+      64
+    ]
+  }
+]

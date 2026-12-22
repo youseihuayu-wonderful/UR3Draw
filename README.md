@@ -1,6 +1,6 @@
 # UR3Draw - English Learning Viewer
 
-An independent, English-language learning interface for reproducing UR3 brush writing and a pencil force-feedback experiment with MuJoCo 3.17.0. The live viewer runs robot dynamics and renders the resulting brush motion; it is not a prerecorded animation.
+An independent, English-language learning interface for reproducing UR3 brush writing and pencil force-feedback and camera-feedback experiments with MuJoCo 3.17.0. The live viewer runs robot dynamics and renders the resulting brush motion; it is not a prerecorded animation.
 
 The simulation uses [UR3Draw as an upstream dependency](https://github.com/luo-jingw/UR3Draw). This repository contains the learning interface and launch tools, not a redistributed copy of the upstream source, task data or research history. Setup downloads those dependencies at fixed revisions into a Git-ignored directory.
 
@@ -94,6 +94,42 @@ UR3Draw/.venv/bin/python force_feedback_report.py PATH_TO_RESULTS
 
 **Scope:** this is pencil-holder compensation in simulation, not brush-force control or hardware validation. The upstream synthetic paper force enters the wrist-sensor signal but is **not applied back to the arm dynamics**. One line and one noise seed do not establish robustness. Camera feedback and learned policies are not part of this experiment.
 
+## Camera-feedback experiment
+
+This experiment closes the outer drawing loop on **rendered camera pixels** while retaining wrist-force feedback at every control step. After each group of strokes, the arm moves to the upstream survey pose, settles, captures the paper and uses a calibrated paper reading to decide the next group. Executed ink is exported for evaluation only, never used as a substitute for the camera input.
+
+It uses the original `cam_high` pose and field of view, the 1920-by-1080 sensor model, its photometric map and blank-paper flat field. The wide overview camera in the brush viewer is not used for sensing. Failed paper detection stops the experiment rather than silently returning a blank or stale observation.
+
+Two conditions share the same small procedural target, nominal planner, physical pencil, force controller, seeds and maximum stroke budget:
+
+- **Model-planned execution:** the upstream planner finishes its iterative planning against its nominal ink model before the arm runs. Every planned group still receives the same survey/capture procedure, but measured images never alter those plans.
+- **Camera feedback:** the same planner reads the latest signed camera grid before planning subsequent groups.
+
+The physical pencil transfers 60% of the nominal graphite while the planner retains the nominal tool model. This is a controlled deposition-efficiency mismatch, not mechanical pencil wear. Geometry, stiffness and length stay unchanged. The target mask is supplied by the procedural test image; this experiment does not evaluate semantic image segmentation.
+
+```bash
+env -u PYTHONPATH -u MUJOCO_GL OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
+  UR3Draw/.venv/bin/python camera_feedback_experiment.py
+```
+
+Results go into a new timestamped directory under `runs/`, or a new directory selected by `--output PATH`. The experiment saves lossless post-sensor RGB frames, signed observation grids, evaluation-only ink grids, control traces, planned stroke coordinates/forces and observation-read audit records. No episode-length camera buffer is retained.
+
+Scores compare both executions with the exact tone goal constructed inside the upstream planner. Raw and predeclared 1 mm Gaussian-blurred darkness errors are reported; validation does not require the camera condition to win. Camera feedback may use a different number of strokes and simulated seconds within the same maximum budget.
+
+[Published camera-feedback measurements](examples/camera_feedback/) include the raw artifacts and configuration. Regenerate the figures without running physics:
+
+```bash
+UR3Draw/.venv/bin/python camera_feedback_report.py PATH_TO_RESULTS
+```
+
+![Input, planner goal, executed ink and measured camera readings](examples/camera_feedback/camera_comparison.png)
+
+![Per-batch measured errors against cumulative executed strokes](examples/camera_feedback/camera_convergence.png)
+
+![Actual simulated camera snapshots after successive drawing batches](examples/camera_feedback/camera_progress.gif)
+
+The animation shows discrete batch captures, not continuous robot motion or hardware footage. This remains a single-target, single-seed simulation reproduction. In particular, synthetic paper forces enter the sensor signal but do not push back on the arm dynamics.
+
 ## Optional ideal-ink preview
 
 This is a separate, idealized replay without robot dynamics. Generate its upstream record, then render the comparison:
@@ -124,7 +160,11 @@ The comparison is written to `UR3Draw/runs/learn/01_yong_replay/yong_comparison.
 | `render_yong_preview.py` | Render the optional saved ideal-ink comparison. |
 | `force_feedback_experiment.py` | Run and validate the four pencil force-feedback conditions. |
 | `force_feedback_report.py` | Render curves and pencil comparisons from saved measurements. |
-| `examples/force_feedback_height/` | Published CSV traces, summary and generated result images. |
+| `camera_feedback_experiment.py` | Compare model-planned and camera-fed drawing with an unknown graphite-transfer mismatch. |
+| `camera_feedback_runtime.py` | Stream real arm/force execution and calibrated per-batch camera observations. |
+| `camera_feedback_report.py` | Render image comparisons, convergence curves and a camera-snapshot animation. |
+| `examples/force_feedback_height/` | Published force-feedback CSV traces, summary and result images. |
+| `examples/camera_feedback/` | Published camera frames, observation grids, plans, traces and result figures. |
 
 The physics and OpenGL contexts stay on the main thread. HTTP threads only enqueue commands and serve immutable state/image snapshots. No episode-length camera buffer is retained.
 
