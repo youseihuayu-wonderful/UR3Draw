@@ -1,6 +1,6 @@
 # UR3Draw - English Learning Viewer
 
-An independent, English-language learning interface for reproducing a UR3 brush-writing simulation with MuJoCo 3.17.0. It runs real robot dynamics and renders the resulting brush motion; it is not a prerecorded animation.
+An independent, English-language learning interface for reproducing UR3 brush writing and a pencil force-feedback experiment with MuJoCo 3.17.0. The live viewer runs robot dynamics and renders the resulting brush motion; it is not a prerecorded animation.
 
 The simulation uses [UR3Draw as an upstream dependency](https://github.com/luo-jingw/UR3Draw). This repository contains the learning interface and launch tools, not a redistributed copy of the upstream source, task data or research history. Setup downloads those dependencies at fixed revisions into a Git-ignored directory.
 
@@ -58,6 +58,42 @@ The default trajectory has 421 control steps and 21.05 seconds of simulated time
 
 Brush-tip error is measured against the current trajectory target after physical execution; it is not the IK solver's residual. Arm collision counts exclude brush-paper contact. These diagnostics describe simulation, not hardware validation.
 
+## Pencil force-feedback experiment
+
+A separate, headless experiment compares a nominal paper surface and a surface raised by **0.3 mm**, each with force feedback off and on. It reuses the upstream pencil model, wrist sensor and depth controller; this is a reproduction, not a new force-control algorithm.
+
+The four conditions share one fixed straight-line plan, initial pose, sensor noise seed and pencil configuration. Only the simulated paper height and the feedback switch change. The controller keeps the nominal paper height; actual depth and contact-force ground truth are used only for evaluation. Pencil wear and sharpening are disabled to isolate the height disturbance.
+
+After setup, run:
+
+```bash
+env -u PYTHONPATH -u MUJOCO_GL OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
+  UR3Draw/.venv/bin/python force_feedback_experiment.py
+```
+
+Each run creates a new timestamped directory under `runs/`. Use `--output PATH` to select another **new** directory; existing results are never overwritten. No camera renderer, CUDA or neural-network training is required. The live brush viewer is unchanged and can remain open.
+
+Outputs:
+
+- Four CSV traces containing the planned and executed tip, measured and model contact force, depth compensation, actual joints, IK status and arm contacts.
+- `summary.json`: configuration, source revision, fixed-window measurements and protocol checks.
+- `force_comparison.png`: sensor force, true depth error and applied compensation.
+- `line_comparison.png` and four pencil crops: graphite deposited by the executed simulated tip, with the same crop and no contrast enhancement.
+
+The scoring window is fixed in advance: drawing rows 21-100, after the first second of line motion. Full traces retain approach, pressing, settling, drawing and lift-off. Report generation can be repeated without rerunning physics:
+
+```bash
+UR3Draw/.venv/bin/python force_feedback_report.py PATH_TO_RESULTS
+```
+
+[Published measurements and CSV files](examples/force_feedback_height/) are included for inspection.
+
+![Measured force, depth error and depth compensation across four conditions](examples/force_feedback_height/force_comparison.png)
+
+![Executed pencil marks with identical crop and unchanged contrast](examples/force_feedback_height/line_comparison.png)
+
+**Scope:** this is pencil-holder compensation in simulation, not brush-force control or hardware validation. The upstream synthetic paper force enters the wrist-sensor signal but is **not applied back to the arm dynamics**. One line and one noise seed do not establish robustness. Camera feedback and learned policies are not part of this experiment.
+
 ## Optional ideal-ink preview
 
 This is a separate, idealized replay without robot dynamics. Generate its upstream record, then render the comparison:
@@ -86,6 +122,9 @@ The comparison is written to `UR3Draw/runs/learn/01_yong_replay/yong_comparison.
 | `ur3_sim_viewer.py` | Main-thread physics/rendering, queued HTTP controls, SSE state and JPEG streams. |
 | `ur3_sim_viewer.html` | English-language live interface. |
 | `render_yong_preview.py` | Render the optional saved ideal-ink comparison. |
+| `force_feedback_experiment.py` | Run and validate the four pencil force-feedback conditions. |
+| `force_feedback_report.py` | Render curves and pencil comparisons from saved measurements. |
+| `examples/force_feedback_height/` | Published CSV traces, summary and generated result images. |
 
 The physics and OpenGL contexts stay on the main thread. HTTP threads only enqueue commands and serve immutable state/image snapshots. No episode-length camera buffer is retained.
 

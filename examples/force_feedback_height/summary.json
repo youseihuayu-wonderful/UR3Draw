@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "experiment": "UR3 pencil force feedback with hidden paper-height offset",
+  "environment": {
+    "python": "3.12.13",
+    "mujoco": "3.17.0",
+    "numpy": "2.5.5",
+    "upstream_commit": "3b7bccbb0dd0ff9b1e4ec3fbfbb31fc24cbc7d5f"
+  },
+  "protocol": {
+    "control_hz": 20,
+    "physics_substeps": 30,
+    "rows_per_case": 241,
+    "line_length_mm": 50,
+    "nominal_depth_mm": 0.5,
+    "drawing_speed_mm_s": 10,
+    "target_force_N": 1.9999999999997797,
+    "force_noise_seed": 5,
+    "holder_stiffness_N_per_m": 4000.0,
+    "force_loop": {
+      "gain": 0.3,
+      "max_offset": 0.003,
+      "tare_height": 0.003
+    },
+    "pencil_wear": false,
+    "pencil_length_known": true,
+    "evaluation": "Drawing rows 21-100 (one-based), fixed before running",
+    "evaluation_time_s": [
+      5.550000000000054,
+      9.500000000000671
+    ],
+    "plan_sha256": "1baa42423066ae3c9b452200635bf05c7295c78016735e070ac98c3c062c5ce2"
+  },
+  "limitations": [
+    "Simulation only; no physical robot validation.",
+    "Paper forces feed the synthetic wrist sensor, not the arm dynamics.",
+    "A pencil-holder depth controller, not brush or bristle force control.",
+    "One fixed noise seed and one line; no statistical robustness claim.",
+    "No camera feedback or learned policy in this experiment."
+  ],
+  "validation": {
+    "passed": true,
+    "checks": [
+      "all_four_conditions",
+      "identical_nominal_plan",
+      "actual_paper_geometry",
+      "finite_20_hz_execution",
+      "upstream_ink_depth_agreement",
+      "bounded_feedback_update",
+      "zero_compensation_when_disabled",
+      "clear_final_hover",
+      "actual_joint_motion",
+      "no_ik_failures_or_arm_contacts",
+      "nonempty_executed_ink",
+      "fixed_evaluation_window"
+    ]
+  },
+  "ink_crop": {
+    "world_xy_lower_m": [
+      -0.035124999999999726,
+      -0.36212499999999953
+    ],
+    "world_xy_upper_m": [
+      0.025000000000000272,
+      -0.3578749999999995
+    ],
+    "size_mm": [
+      60.125,
+      4.25
+    ],
+    "contrast": "unmodified: white = blank paper; black = darkness 1"
+  },
+  "cases": [
+    {
+      "id": "nominal_open",
+      "paper_offset_mm": 0.0,
+      "force_feedback": false,
+      "csv": "nominal_open.csv",
+      "ink": "nominal_open.png",
+      "metrics": {
+        "evaluation_rows": 80,
+        "measured_force_mae_N": 0.004071657430374606,
+        "contact_force_mae_N": 0.0012259222315791352,
+        "depth_mae_mm": 0.0003064805578947838,
+        "depth_error_p95_mm": 0.0003955830916169134,
+        "mean_offset_mm": 0.0,
+        "peak_contact_force_N": 2.0092835950058507,
+        "offset_limit_pressed_rows": 0,
+        "ik_nonconverged": 0,
+        "arm_contact_steps": 0,
+        "simulated_seconds": 12.05000000000107
+      },
+      "ink_pixels": 1616
+    },
+    {
+      "id": "nominal_closed",
+      "paper_offset_mm": 0.0,
+      "force_feedback": true,
+      "csv": "nominal_closed.csv",
+      "ink": "nominal_closed.png",
+      "metrics": {
+        "evaluation_rows": 80,
+        "measured_force_mae_N": 0.003976795439226385,
+        "contact_force_mae_N": 0.0024586800140946607,
+        "depth_mae_mm": 0.0006146700035236652,
+        "depth_error_p95_mm": 0.0013632752207448635,
+        "mean_offset_mm": 0.00019315407615155822,
+        "peak_contact_force_N": 2.257870122692296,
+        "offset_limit_pressed_rows": 0,
+        "ik_nonconverged": 0,
+        "arm_contact_steps": 0,
+        "simulated_seconds": 12.05000000000107
+      },
+      "ink_pixels": 1616
+    },
+    {
+      "id": "raised_open",
+      "paper_offset_mm": 0.3,
+      "force_feedback": false,
+      "csv": "raised_open.csv",
+      "ink": "raised_open.png",
+      "metrics": {
+        "evaluation_rows": 80,
+        "measured_force_mae_N": 1.199311519150265,
+        "contact_force_mae_N": 1.1987740777682887,
+        "depth_mae_mm": 0.2996935194420722,
+        "depth_error_p95_mm": 0.29979594914114616,
+        "mean_offset_mm": 0.0,
+        "peak_contact_force_N": 3.2092835950057186,
+        "offset_limit_pressed_rows": 0,
+        "ik_nonconverged": 0,
+        "arm_contact_steps": 0,
+        "simulated_seconds": 12.05000000000107
+      },
+      "ink_pixels": 1618
+    },
+    {
+      "id": "raised_closed",
+      "paper_offset_mm": 0.3,
+      "force_feedback": true,
+      "csv": "raised_closed.csv",
+      "ink": "raised_closed.png",
+      "metrics": {
+        "evaluation_rows": 80,
+        "measured_force_mae_N": 0.003939276032018021,
+        "contact_force_mae_N": 0.002461085845806288,
+        "depth_mae_mm": 0.000615271461451572,
+        "depth_error_p95_mm": 0.0013632919330985867,
+        "mean_offset_mm": -0.29984278319005186,
+        "peak_contact_force_N": 2.1551055411901388,
+        "offset_limit_pressed_rows": 0,
+        "ik_nonconverged": 0,
+        "arm_contact_steps": 0,
+        "simulated_seconds": 12.05000000000107
+      },
+      "ink_pixels": 1618
+    }
+  ],
+  "closed_loop_offset_shift_mm": -0.3000359372662034
+}
