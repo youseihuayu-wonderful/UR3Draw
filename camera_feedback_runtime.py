@@ -7,6 +7,8 @@ ink is exported separately for evaluation, never substituted for an observation.
 from __future__ import annotations
 
 import csv
+from collections import deque
+from collections.abc import Iterator
 from contextlib import ExitStack
 from dataclasses import asdict
 import hashlib
@@ -49,7 +51,8 @@ class CameraFeedbackSource:
     """
 
     def __init__(self, planning_cell: Workcell, physical_cell: Workcell,
-                 builder: GlideTargetBuilder, box: SketchBox, shape: tuple[int, int], output: Path) -> None:
+                 builder: GlideTargetBuilder, box: SketchBox, shape: tuple[int, int],
+                 output: Path | None) -> None:
         if threading.current_thread() is not threading.main_thread():
             raise RuntimeError("MuJoCo camera contexts must be created on the main thread")
         if planning_cell.pencil is None:
@@ -59,8 +62,9 @@ class CameraFeedbackSource:
         self.builder = builder
         self.box = box
         self.shape = tuple(shape)
-        self.output = Path(output)
-        self.output.mkdir(parents=True, exist_ok=False)
+        self.output = Path(output) if output is not None else None
+        if self.output is not None:
+            self.output.mkdir(parents=True, exist_ok=False)
         self.settings = ForceLoopSettings()
         self.sensor_settings = SensorSettings.load(planning_cell.root / SENSOR_CONFIG)
         self._known_tip = planning_cell.pencil_setup.held_tip(planning_cell.pencil)
@@ -101,6 +105,7 @@ class CameraFeedbackSource:
         self._batches = 0
         self._started = False
         self._reading: np.ndarray | None = None
+        self.latest_image: np.ndarray | None = None
         self._warm: np.ndarray | None = None
         self._tip = self.survey.copy()
 
@@ -112,8 +117,12 @@ class CameraFeedbackSource:
                                        for path in (SENSOR_CONFIG, PHOTOMETRIC_CONFIG, FLAT_FIELD)})
 
     def reset(self) -> None:
+        deque(self.reset_steps(), maxlen=0)
+
+    def reset_steps(self) -> Iterator[str]:
+        """Yield after each control row; observation events never advance physics."""
         if self._started:
-            raise RuntimeError("A recorded source owns one episode; create a new source for another run")
+            raise RuntimeError("A camera source owns one episode; create a new source for another run")
         yaw = float(self.builder.yaw_of(self.survey[None, :])[0])
         target = self.cell.frame.to_world(self.survey[None, :])[0]
         first = self.rig.ik.solve_from_seeds(target, PenIK.pen_down_quat(self.cell.canvas.pen_yaw + yaw))
@@ -123,21 +132,34 @@ class CameraFeedbackSource:
         self._loop.reset()
         self._warm = first.q
         self._started = True
-        self._run_air(np.repeat(self.survey[None, :], SETTLE_ROWS, axis=0), "initial_settle")
+        yield "initialise"
+        yield from self._air_steps(np.repeat(self.survey[None, :], SETTLE_ROWS, axis=0), "initial_settle")
+        yield "observe"
         self._capture()
+        yield "observed"
 
     def add(self, plan: SketchPlan) -> None:
+        deque(self.add_steps(plan), maxlen=0)
+
+    def add_steps(self, plan: SketchPlan) -> Iterator[str]:
         if not self._started:
             raise RuntimeError("Reset the camera source before drawing")
         painter = self.cell.canvas.canvas_map.to_ur3(plan.targets_burger)
         self._batches += 1
-        self._run_air(self.builder.transit(self._tip, painter[0]), "transit")
-        self._run_rows(painter, plan.yaw, plan.depth, "draw")
+        yield from self._air_steps(self.builder.transit(self._tip, painter[0]), "transit")
+        yield from self._row_steps(painter, plan.yaw, plan.depth, "draw", plan.stroke_index)
         self._strokes += len(plan.strokes.strokes)
-        self._run_air(self.builder.transit(painter[-1], self.survey), "survey")
-        self._run_air(np.repeat(self.survey[None, :], SETTLE_ROWS, axis=0), "settle")
+        yield from self._air_steps(self.builder.transit(painter[-1], self.survey), "survey")
+        yield from self._air_steps(np.repeat(self.survey[None, :], SETTLE_ROWS, axis=0), "settle")
         self._tip = self.survey.copy()
+        yield "observe"
         self._capture()
+        yield "observed"
+
+    @property
+    def latest_observation(self) -> np.ndarray | None:
+        """Read-only display access, distinct from an audited planner consumption."""
+        return self._reading
 
     def drawn(self, box: SketchBox, shape: tuple[int, int]) -> np.ndarray:
         if (tuple(shape) != self.shape or box.rows != self.box.rows or box.cols != self.box.cols or
@@ -165,15 +187,16 @@ class CameraFeedbackSource:
             raise ValueError("The paper observation contains non-finite darkness values")
         return reading
 
-    def _run_air(self, painter: np.ndarray, phase: str) -> None:
+    def _air_steps(self, painter: np.ndarray, phase: str) -> Iterator[str]:
         if len(painter):
-            self._run_rows(painter, self.builder.yaw_of(painter), np.zeros(len(painter)), phase)
+            yield from self._row_steps(painter, self.builder.yaw_of(painter), np.zeros(len(painter)), phase)
 
-    def _run_rows(self, painter: np.ndarray, yaw: np.ndarray, depth: np.ndarray, phase: str) -> None:
+    def _row_steps(self, painter: np.ndarray, yaw: np.ndarray, depth: np.ndarray, phase: str,
+                   stroke_indices: np.ndarray | None = None) -> Iterator[str]:
         world = self.cell.frame.to_world(painter)
         forces = press_force(self.cell, depth)
         commanded = np.empty(3)
-        for target, angle, planned_depth, force in zip(world, yaw, depth, forces, strict=True):
+        for index, (target, angle, planned_depth, force) in enumerate(zip(world, yaw, depth, forces, strict=True)):
             height = float(target[2] - self.cell.paper_top)
             commanded[:] = target
             commanded[2] = self._loop.commanded_z(float(target[2]), float(force), height)
@@ -186,7 +209,9 @@ class CameraFeedbackSource:
             # Ground truth below is evaluation-only, after the controller update.
             tip = self.rig.ink.physical_tip(self.rig.env.data.site_xpos[self._site])
             actual_depth = max(0.0, self.physical_cell.physical_paper_top - float(tip[2]))
+            owner = -1 if stroke_indices is None else int(stroke_indices[index])
             row = dict(step=len(self.trace), batch=self._batches, phase=phase,
+                       stroke_index=self._strokes + owner if owner >= 0 else -1,
                        time_s=float(self.rig.env.data.time), planned_x_m=float(target[0]),
                        planned_y_m=float(target[1]), planned_z_m=float(target[2]),
                        commanded_z_m=float(commanded[2]), actual_x_m=float(tip[0]), actual_y_m=float(tip[1]),
@@ -197,33 +222,45 @@ class CameraFeedbackSource:
                        arm_contacts=int(self.rig.env.arm_contacts()))
             row.update({f"q{j}_rad": float(q) for j, q in enumerate(self.rig.env.data.qpos[self._joint_addresses])})
             self.trace.append(row)
+            yield phase
 
     def _capture(self) -> None:
         # Invalidate first: extraction failure must never leave a stale fallback.
         self._reading = None
+        self.latest_image = None
         self.renderer.upload_texture(self.rig.scene.paper_texture_id)
         image = self._sensor.apply(self.renderer.render(self.rig.env.data, CAM_HIGH))
         index = len(self.snapshots)
         names = dict(camera=f"camera_{index:02d}.png", observation=f"observed_{index:02d}.npy",
                      ink=f"ink_{index:02d}.npy", observation_image=f"observed_{index:02d}.png",
                      ink_image=f"ink_{index:02d}.png")
-        # Save the real frame even if paper detection fails, for diagnosis.
-        Image.fromarray(image).save(self.output / names["camera"])
+        if self.output is not None:
+            # Preserve the real frame even if paper detection fails.
+            Image.fromarray(image).save(self.output / names["camera"])
         reading = self.observe_rgb(image)
-        tone = self.box.crop(self.rig.ink.record().paper_tone).astype(np.float64)
-        tone /= 255.0
-        ink = sample_on_grid(tone, self.box.px_per_m, self.shape)
-        np.save(self.output / names["observation"], reading, allow_pickle=False)
-        np.save(self.output / names["ink"], ink, allow_pickle=False)
-        for values, name in ((reading, names["observation_image"]), (ink, names["ink_image"])):
-            Image.fromarray(255 - np.rint(255 * np.clip(values, 0, 1)).astype(np.uint8)).save(self.output / name)
+        camera_ink_mae = ink_mean = None
+        if self.output is not None:
+            # Truth is evaluation-only. Live viewing does not need this allocation.
+            tone = self.box.crop(self.rig.ink.record().paper_tone).astype(np.float64)
+            tone /= 255.0
+            ink = sample_on_grid(tone, self.box.px_per_m, self.shape)
+            np.save(self.output / names["observation"], reading, allow_pickle=False)
+            np.save(self.output / names["ink"], ink, allow_pickle=False)
+            for values, name in ((reading, names["observation_image"]), (ink, names["ink_image"])):
+                Image.fromarray(255 - np.rint(255 * np.clip(values, 0, 1)).astype(np.uint8)).save(self.output / name)
+            camera_ink_mae = float(np.abs(reading - ink).mean())
+            ink_mean = float(ink.mean())
+        else:
+            names = dict.fromkeys(names)
         reading.setflags(write=False)
+        image.setflags(write=False)
         self._reading = reading
+        self.latest_image = image
         self.snapshots.append(dict(index=index, strokes=self._strokes, control_steps=len(self.trace),
                                    time_s=float(self.rig.env.data.time), **names,
                                    observation_sha256=hashlib.sha256(reading.tobytes()).hexdigest(),
-                                   camera_ink_mae=float(np.abs(reading - ink).mean()),
-                                   camera_mean=float(reading.mean()), ink_mean=float(ink.mean())))
+                                   camera_ink_mae=camera_ink_mae,
+                                   camera_mean=float(reading.mean()), ink_mean=ink_mean))
 
     def stats(self) -> dict:
         pressed = [row for row in self.trace if row["target_force_N"] > 0]
@@ -238,6 +275,8 @@ class CameraFeedbackSource:
                     pressed_measured_force_mae_N=float(np.mean(error)) if error else 0.0)
 
     def save_trace(self) -> str:
+        if self.output is None:
+            raise RuntimeError("Artifact recording is disabled for this live source")
         if not self.trace:
             raise RuntimeError("No actual control rows have been executed")
         with (self.output / "trace.csv").open("w", newline="", encoding="utf-8") as handle:

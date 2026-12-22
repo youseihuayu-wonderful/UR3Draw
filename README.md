@@ -1,6 +1,6 @@
 # UR3Draw - English Learning Viewer
 
-An independent, English-language learning interface for reproducing UR3 brush writing and pencil force-feedback and camera-feedback experiments with MuJoCo 3.17.0. The live viewer runs robot dynamics and renders the resulting brush motion; it is not a prerecorded animation.
+An independent, English-language learning interface for reproducing UR3 brush writing and pencil force-feedback and camera-feedback experiments with MuJoCo 3.17.0. The live viewer runs robot dynamics for either brush writing or camera-feedback pencil drawing; neither mode plays a prerecorded animation.
 
 The simulation uses [UR3Draw as an upstream dependency](https://github.com/luo-jingw/UR3Draw). This repository contains the learning interface and launch tools, not a redistributed copy of the upstream source, task data or research history. Setup downloads those dependencies at fixed revisions into a Git-ignored directory.
 
@@ -16,7 +16,8 @@ Recorded from MuJoCo physics steps, not a physical robot. The animation plays at
 - The upstream glyph planner, inverse kinematics, joint servos and MuJoCo dynamics.
 - Ink generated from the **executed** brush-tip trajectory using the upstream footprint model.
 - Live workcell, wrist-camera and ink views in a local browser.
-- Start, pause, resume and reset controls, plus actual joint angles, brush-tip tracking error, collision counts and ink coverage.
+- Start, pause, resume and reset controls, plus actual joint angles, tool-tip tracking error and collision counts.
+- An optional live pencil mode: execute strokes, move to the observation pose, capture the paper and plan the next batch from calibrated camera pixels.
 
 Physics runs on the CPU. Rendering still requires an OpenGL context. No trained neural policy, CUDA, PyTorch or physical robot is required for this demonstration. The brush is a footprint model, not a full bristle or fluid simulation.
 
@@ -49,12 +50,13 @@ On macOS, `run.sh` clears `MUJOCO_GL` so MuJoCo can use native CGL. It also clea
 
 | Control | Effect |
 | --- | --- |
-| Write Yong | Clear ink, restore the initial pose, then execute all five strokes. |
-| Pause | Stop physics stepping and retain the current state and images. |
+| Write Yong | In brush mode, clear ink, restore the initial pose, then execute all five strokes. |
+| Start drawing | In camera mode, clear the previous run and begin camera-fed pencil drawing. |
+| Pause | Stop physics stepping and camera captures; retain the current state and images. |
 | Resume | Continue the paused trajectory without skipping rows. |
 | Reset | Clear ink and time, restore the initial pose, and remain ready. |
 
-The default trajectory has 421 control steps and 21.05 seconds of simulated time. Control targets are scheduled at 20 Hz and rendering at approximately 10 Hz. Wall-clock speed depends on the machine. Completed runs do not automatically restart.
+The default brush trajectory has 421 control steps and 21.05 seconds of simulated time. Control targets are scheduled at 20 Hz and rendering at approximately 10 Hz. Wall-clock speed depends on the machine. Completed runs do not automatically restart.
 
 Brush-tip error is measured against the current trajectory target after physical execution; it is not the IK solver's residual. Arm collision counts exclude brush-paper contact. These diagnostics describe simulation, not hardware validation.
 
@@ -99,6 +101,29 @@ UR3Draw/.venv/bin/python force_feedback_report.py PATH_TO_RESULTS
 This experiment closes the outer drawing loop on **rendered camera pixels** while retaining wrist-force feedback at every control step. After each group of strokes, the arm moves to the upstream survey pose, settles, captures the paper and uses a calibrated paper reading to decide the next group. Executed ink is exported for evaluation only, never used as a substitute for the camera input.
 
 It uses the original `cam_high` pose and field of view, the 1920-by-1080 sensor model, its photometric map and blank-paper flat field. The wide overview camera in the brush viewer is not used for sensing. Failed paper detection stops the experiment rather than silently returning a blank or stale observation.
+
+### Live camera-feedback viewer
+
+To watch the robot move, rather than replay the batch-snapshot animation:
+
+```bash
+bash run.sh --mode camera
+```
+
+Open the printed local URL and click **Start drawing**. The overview and wrist streams render the current robot state throughout approaching, drawing, lifting and returning to the survey pose. The goal/observation panel changes only when a new calibrated camera reading is available; the interface reports its age, drawing batch, planner reads, sensed force and depth correction.
+
+The upstream planner runs on a worker that waits for the main thread to finish each physical batch and supply the measured image. The worker never touches MuJoCo or OpenGL. Pause freezes physics and captures; resume continues without skipping rows. Reset cancels pending planner work and creates a clean run. The total online trajectory is not known in advance, so the progress bar shows the stroke budget, not a fabricated completion percentage.
+
+The live overview uses a separate display camera and does not alter the sensing camera's calibration. Live runs retain the latest observation, not a recording or an episode-length camera buffer. Use the recorded experiment below when raw artifacts are needed. Planning and full-resolution image processing can briefly slow wall-clock motion; the displayed simulation time is authoritative.
+
+A fast-stepped native-physics check covers motion, pause/resume/reset, camera replanning and worker cleanup:
+
+```bash
+env -u PYTHONPATH -u MUJOCO_GL OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
+  UR3Draw/.venv/bin/python check_camera_live.py
+```
+
+### Recorded comparison
 
 Two conditions share the same small procedural target, nominal planner, physical pencil, force controller, seeds and maximum stroke budget:
 
@@ -155,13 +180,15 @@ The comparison is written to `UR3Draw/runs/learn/01_yong_replay/yong_comparison.
 | `setup.sh` | Fetch pinned upstream checkouts, install the locked environment, and verify task data. |
 | `run.sh` | Launch the local viewer with the isolated environment. |
 | `ur3_sim_runtime.py` | Own the MuJoCo rig, trajectory execution and executed-tip ink. |
+| `ur3_camera_runtime.py` | Step live pencil dynamics and coordinate camera-fed planning without blocking controls. |
+| `check_camera_live.py` | Exercise actual live-runtime motion, control transitions, observations and cancellation. |
 | `ur3_sim_viewer.py` | Main-thread physics/rendering, queued HTTP controls, SSE state and JPEG streams. |
 | `ur3_sim_viewer.html` | English-language live interface. |
 | `render_yong_preview.py` | Render the optional saved ideal-ink comparison. |
 | `force_feedback_experiment.py` | Run and validate the four pencil force-feedback conditions. |
 | `force_feedback_report.py` | Render curves and pencil comparisons from saved measurements. |
 | `camera_feedback_experiment.py` | Compare model-planned and camera-fed drawing with an unknown graphite-transfer mismatch. |
-| `camera_feedback_runtime.py` | Stream real arm/force execution and calibrated per-batch camera observations. |
+| `camera_feedback_runtime.py` | Share incremental arm/force execution and calibrated observations between recorded and live runs. |
 | `camera_feedback_report.py` | Render image comparisons, convergence curves and a camera-snapshot animation. |
 | `examples/force_feedback_height/` | Published force-feedback CSV traces, summary and result images. |
 | `examples/camera_feedback/` | Published camera frames, observation grids, plans, traces and result figures. |

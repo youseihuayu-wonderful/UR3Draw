@@ -15,12 +15,21 @@ import threading
 import time
 import traceback
 from types import MappingProxyType
-from typing import Mapping
+from typing import Mapping, Protocol
 from urllib.parse import urlsplit
 
+import numpy as np
 from PIL import Image
 
 from ur3_sim_runtime import UR3Simulation
+
+
+class Simulation(Protocol):
+    def command(self, action: str) -> None: ...
+    def tick(self) -> bool: ...
+    def state(self) -> dict[str, object]: ...
+    def render(self) -> dict[str, np.ndarray]: ...
+    def close(self) -> None: ...
 
 
 VIEWS = ("overview", "wrist", "ink")
@@ -201,24 +210,19 @@ class ViewerHandler(BaseHTTPRequestHandler):
 
     def _mjpeg(self, view: str) -> None:
         self._headers(200, "multipart/x-mixed-replace; boundary=ur3frame")
-        self.wfile.write(b"--ur3frame\r\n")
+        part = b"--ur3frame\r\nContent-Type: image/jpeg\r\n\r\n"
+        self.wfile.write(part)
         revision = -1
         publications = self.server.publications
         while not publications.closing.is_set():
             snapshot = publications.changed(revision, frames=True)
             if snapshot is None:
                 continue
-            image = snapshot.frames[view]
-            self.wfile.write(
-                b"Content-Type: image/jpeg\r\nContent-Length: "
-                + str(len(image)).encode("ascii")
-                + b"\r\nX-Frame-Revision: " + str(snapshot.frame_revision).encode("ascii")
-                + b"\r\n\r\n"
-            )
-            self.wfile.write(image)
-            # Finish this part immediately, including while paused: browsers must
-            # not need a subsequent rendered frame to display the current JPEG.
-            self.wfile.write(b"\r\n--ur3frame\r\n")
+            self.wfile.write(snapshot.frames[view])
+            # Chromium/WebKit commit a JPEG after the NEXT part's full header,
+            # not just its boundary. Delimit by MIME boundary, without a future
+            # frame's unknown length, so ready/paused frames display immediately.
+            self.wfile.write(b"\r\n" + part)
             self.wfile.flush()
             revision = snapshot.frame_revision
 
@@ -272,7 +276,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
         self._reply(202, json.dumps({"queued": action}).encode("utf-8"))
 
 
-def encode_frames(simulation: UR3Simulation) -> dict[str, bytes]:
+def encode_frames(simulation: Simulation) -> dict[str, bytes]:
     rendered = simulation.render()
     frames: dict[str, bytes] = {}
     for view in VIEWS:
@@ -286,7 +290,7 @@ def encode_frames(simulation: UR3Simulation) -> dict[str, bytes]:
     return frames
 
 
-def run_loop(simulation: UR3Simulation, publications: Publications, commands: queue.Queue[str]) -> None:
+def run_loop(simulation: Simulation, publications: Publications, commands: queue.Queue[str]) -> None:
     state = simulation.state()
     dirty = False
     fault: str | None = None
@@ -378,11 +382,13 @@ def port_number(value: str) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Local UR3Draw MuJoCo viewer (simulation, not a physical robot)")
     parser.add_argument("--port", type=port_number, default=0, help="Local HTTP port; default selects an available port")
+    parser.add_argument("--mode", choices=("brush", "camera"), default="brush",
+                        help="Brush calligraphy or live pencil camera-feedback drawing")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent / "UR3Draw", help="Upstream UR3Draw directory")
     args = parser.parse_args()
     publications = Publications()
     commands: queue.Queue[str] = queue.Queue(maxsize=32)
-    simulation: UR3Simulation | None = None
+    simulation: Simulation | None = None
     server: ViewerServer | None = None
     server_thread: threading.Thread | None = None
 
@@ -395,7 +401,11 @@ def main() -> int:
     try:
         html = Path(__file__).with_suffix(".html").read_bytes()
         server = ViewerServer(args.port, publications, commands, html)
-        simulation = UR3Simulation(args.root.resolve())
+        if args.mode == "camera":
+            from ur3_camera_runtime import UR3CameraSimulation
+            simulation = UR3CameraSimulation(args.root.resolve())
+        else:
+            simulation = UR3Simulation(args.root.resolve())
         frames = encode_frames(simulation)
         publications.publish(simulation.state(), frames)
         server_thread = threading.Thread(
