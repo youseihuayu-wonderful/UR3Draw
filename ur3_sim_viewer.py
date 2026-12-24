@@ -400,7 +400,7 @@ def main() -> int:
     parser.add_argument("--mode", choices=("brush", "camera"), default="brush",
                         help="Brush calligraphy or live pencil camera-feedback drawing")
     parser.add_argument("--target", choices=TARGET_NAMES, default="geometry",
-                        help="Camera-mode target; Mona Lisa keeps the full composition")
+                        help="Camera-mode target; Mona Lisa keeps the full composition in grayscale or color")
     parser.add_argument("--speed", type=speed_factor, default=None,
                         help="Requested wall-clock speed, without skipping physics rows; default: 1, Mona Lisa: 8")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent / "UR3Draw", help="Upstream UR3Draw directory")

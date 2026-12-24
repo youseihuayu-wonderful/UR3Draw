@@ -122,7 +122,17 @@ This keeps the face, hands, clothing and landscape, preserves the portrait aspec
 
 Mona Lisa requests **8× wall-clock speed** by default. `--speed 1` selects unaccelerated scheduling; `--speed` accepts 0.25–20. Acceleration changes when control rows are scheduled, not their simulated duration: every physics row, survey move and camera observation still executes. Rendering remains approximately 10 Hz, actual throughput depends on computation, and a full portrait takes substantially longer than the geometric test. The online trajectory has no known completion time in advance.
 
-The upstream planner runs on a worker that waits for the main thread to finish each physical batch and supply the measured image. The worker never touches MuJoCo or OpenGL. Pause freezes physics and captures; resume continues without skipping rows. Reset cancels pending planner work and creates a clean run. The total online trajectory is not known in advance, so the progress bar shows the stroke budget, not a fabricated completion percentage.
+For an independent color-layer experiment, preserving the grayscale target:
+
+```bash
+bash run.sh --mode camera --target mona-lisa-color
+```
+
+This target keeps the full RGB composition at 192 pixels on its longer side, uses a 160 mm drawing and a virtual colored-pencil tip with a 0.6 mm contact radius. The color planner selects finite-palette hatch strokes using the latest actual RGB camera reading. Each batch executes through the same IK, force controller and MuJoCo dynamics before another observation. Only actual contact deposits pigment into the paper texture; the reference image is never pasted onto the simulated paper.
+
+Color changes occur virtually at the observation pose and are shown as a live pigment swatch. This does **not** model an automatic tool-changing mechanism. Pigments use approximate opacity layers, not spectral mixing, drying, fluid paint or validated real colored-pencil mechanics. The RGB camera reading is rectified and normalized against a real initial blank-paper capture; it is not ground-truth ink or the grayscale photometric map. Completed paintings can differ from the original colors and fine details. The original grayscale and brush modes remain separate.
+
+The planner runs on a worker that waits for the main thread to finish each physical batch and supply the measured image. The worker never touches MuJoCo or OpenGL. Pause freezes physics and captures; resume continues without skipping rows. Reset cancels pending planner work and creates a clean run. The total online trajectory is not known in advance, so the progress bar shows the stroke budget, not a fabricated completion percentage.
 
 The live overview uses a separate display camera and does not alter the sensing camera's calibration. Live runs retain the latest observation, not a recording or an episode-length camera buffer. Use the recorded experiment below when raw artifacts are needed. Planning and full-resolution image processing can briefly slow wall-clock motion; the displayed simulation time is authoritative.
 
@@ -134,6 +144,8 @@ env -u PYTHONPATH -u MUJOCO_GL OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
 ```
 
 Add `--portrait-smoke` to exercise the full Mona Lisa composition at 64 pixels / 64 mm with a reduced stroke budget. This check covers uncropped loading, centred rectangular placement, aspect-preserving previews and real camera-driven replanning; it is not a visual-quality assessment of the full-sized portrait.
+
+For color, run `check_color_live.py` with the same environment prefix. It executes a small RGB target in native physics and checks actual pigment, camera channel/region alignment, fresh-observation planning, virtual color preservation, pause/resume/reset, blank-target stopping and worker cleanup. `check_color_model.py` and `check_color_planner.py` provide isolated deposition and planning edge-case checks; their synthetic inputs are not evidence of hardware performance.
 
 ### Recorded comparison
 
@@ -193,9 +205,13 @@ The comparison is written to `UR3Draw/runs/learn/01_yong_replay/yong_comparison.
 | `run.sh` | Launch the local viewer with the isolated environment. |
 | `ur3_sim_runtime.py` | Own the MuJoCo rig, trajectory execution and executed-tip ink. |
 | `ur3_camera_runtime.py` | Step live pencil dynamics and coordinate camera-fed planning without blocking controls. |
-| `camera_targets.py` | Reproducible geometric and full-composition portrait profiles. |
+| `camera_targets.py` | Reproducible geometric, grayscale and RGB portrait profiles. |
+| `color_planner.py` | Finite-palette, camera-guided color-layer stroke planning. |
+| `color_feedback_runtime.py` | Executed-contact pigment layers and rectified RGB camera feedback. |
 | `media/mona-lisa.jpg` | Public-domain reference image for the portrait target. |
 | `check_camera_live.py` | Exercise actual live-runtime motion, control transitions, observations and cancellation. |
+| `check_color_live.py` | Exercise actual color contact, RGB camera feedback, virtual changes and control boundaries. |
+| `check_color_model.py`, `check_color_planner.py` | Isolated pigment and color-planning edge cases. |
 | `ur3_sim_viewer.py` | Main-thread physics/rendering, queued HTTP controls, SSE state and JPEG streams. |
 | `ur3_sim_viewer.html` | English-language live interface. |
 | `render_yong_preview.py` | Render the optional saved ideal-ink comparison. |

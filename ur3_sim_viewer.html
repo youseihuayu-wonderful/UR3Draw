@@ -19,6 +19,8 @@ p { margin: 5px 0 0; }
 .badge { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 6px 9px; border: 1px solid var(--line); border-radius: 20px; font-size: 11px; color: var(--amber); background: #141e2c; }
 .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .badge.live { color: var(--green); }
+.color-status { display: flex; align-items: center; gap: 8px; }
+.color-swatch { display: inline-block; width: 18px; height: 18px; border: 1px solid #aab4c4; border-radius: 4px; flex-shrink: 0; }
 .panel { background: #131c29; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .camera { margin: 0; position: relative; background: #080d14; }
 .camera img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -72,7 +74,7 @@ footer { padding: 11px 1px 2px; }
 <body class="disconnected">
 <main>
 <header>
-  <div><h1><span>UR3</span> · <span id="mission" class="mission">Write Yong</span></h1><p class="subtitle">Live MuJoCo simulation · Not a physical robot</p><p id="target-details" class="subtitle" hidden></p></div>
+  <div><h1><span>UR3</span> · <span id="mission" class="mission">Write Yong</span></h1><p class="subtitle">Live MuJoCo simulation · Not a physical robot</p><p id="target-details" class="subtitle" hidden></p><p id="color-status" class="subtitle color-status" hidden><span id="color-swatch" class="color-swatch" aria-hidden="true"></span><span id="color-description"></span></p></div>
   <span id="connection" class="badge" role="status" aria-live="polite">Connecting</span>
 </header>
 <section class="panel cameras" aria-label="Live simulation views">
@@ -106,7 +108,7 @@ footer { padding: 11px 1px 2px; }
     <div><dt>Observation age</dt><dd><span id="observation-age">—</span> <small>simulated s</small></dd></div>
     <div><dt>Measured / target force</dt><dd><span id="force">—</span> <small>N</small></dd></div>
     <div><dt>Depth correction</dt><dd><span id="force-offset">—</span> <small>mm</small></dd></div>
-    <div><dt>Camera / goal MAE</dt><dd id="camera-error">—</dd></div>
+    <div><dt id="camera-error-label">Camera / goal MAE</dt><dd id="camera-error">—</dd></div>
   </dl>
 </section>
 <div id="error" class="error-box" role="alert" hidden></div>
@@ -123,6 +125,7 @@ footer { padding: 11px 1px 2px; }
   </div>
 </section>
 <footer class="note"><div>20 Hz control in simulated time · Approximately 10 Hz display</div><div>Requested speed <span id="requested-speed">—</span>× · No physics rows skipped · Actual speed depends on computation</div><div>Paused frames stay visible. Completed runs do not restart automatically.<span id="engine"></span></div><div id="camera-note" hidden>Observations update only at the survey pose; image processing can slow wall-clock motion. Synthetic paper force enters the sensor but does not push back on arm dynamics. Live runs are not recorded.</div></footer>
+<p id="color-note" class="note" hidden>Color is deposited by the executed contact path using approximate pigment-opacity layers. Color changes are virtual, not a physical tool-changing mechanism or oil-paint fluid simulation. RGB feedback uses a blank-camera flat field; this is not a calibrated spectral pigment model.</p>
 <noscript><div class="error-box">Enable JavaScript to view live state and control the simulation.</div></noscript>
 </main>
 <script>
@@ -140,7 +143,8 @@ const phases = {
   ready: "Ready", initialise: "Preparing pose", planning: "Planning next batch",
   initial_settle: "Initial settling", transit: "Approaching paper", draw: "Drawing",
   survey: "Moving to observation pose", settle: "Settling for camera",
-  observe: "Capturing paper", observed: "Camera observation ready", complete: "Complete"
+  observe: "Capturing paper", observed: "Camera observation ready", complete: "Complete",
+  select_color: "Selecting virtual pigment"
 };
 const buttons = [...document.querySelectorAll("button[data-action]")];
 const jointValues = [...document.querySelectorAll("#joints b")];
@@ -154,8 +158,8 @@ let stateSerial = 0;
 let closing = false;
 let currentViewKey = null;
 
-function configureMode(mode, title = "Camera feedback") {
-  const key = `${mode}:${title}`;
+function configureMode(mode, title = "Camera feedback", color = false) {
+  const key = `${mode}:${title}:${color}`;
   if (key === currentViewKey) return;
   currentViewKey = key;
   const camera = mode === "camera";
@@ -168,7 +172,12 @@ function configureMode(mode, title = "Camera feedback") {
     : "Clear the canvas and execute the five-stroke trajectory from the beginning";
   byId("tip-label").textContent = camera ? "Pencil-tip error" : "Brush-tip error";
   byId("coverage-label").textContent = camera ? "Camera observations" : "Ink pixels";
-  byId("ink-caption").textContent = camera ? "Goal / latest camera observation" : "Ink · Executed brush motion";
+  byId("ink-caption").textContent = camera
+    ? color ? "RGB goal / latest camera observation" : "Goal / latest camera observation"
+    : "Ink · Executed brush motion";
+  byId("color-status").hidden = !color;
+  byId("color-note").hidden = !color;
+  byId("camera-error-label").textContent = color ? "RGB camera / goal MAE" : "Camera / goal MAE";
   byId("ink").alt = camera ? "Planner goal and latest calibrated camera reading"
     : "Current ink from the executed brush-tip trajectory";
   byId("camera-metrics").hidden = !camera;
@@ -217,7 +226,7 @@ function renderState(current) {
   state = current;
   stateSerial++;
   const camera = state.mode === "camera";
-  configureMode(camera ? "camera" : "brush", state.target_title);
+  configureMode(camera ? "camera" : "brush", state.target_title, state.color_mode === true);
   byId("status").textContent = camera && state.status === "running"
     ? phases[state.phase] || state.phase : labels[state.status] || String(state.status);
   byId("status").classList.toggle("error", state.status === "error");
@@ -244,6 +253,12 @@ function renderState(current) {
     byId("force").textContent = `${number(state.measured_force_N, 2)} / ${number(state.target_force_N, 2)}`;
     byId("force-offset").textContent = number(state.force_offset_mm, 3);
     byId("camera-error").textContent = number(state.camera_error_mae, 4);
+    if (state.color_mode) {
+      const rgb = state.color_rgb;
+      byId("color-swatch").style.backgroundColor = `rgb(${rgb.join(",")})`;
+      const hex = rgb.map(channel => channel.toString(16).padStart(2, "0")).join("").toUpperCase();
+      byId("color-description").textContent = `Virtual pigment #${hex} · ${number(state.color_switches)} color changes`;
+    }
   }
   jointValues.forEach((node, index) => { node.textContent = number(state.joints_rad?.[index], 3); });
   byId("engine").textContent = state.engine_version ? ` MuJoCo ${state.engine_version}` : "";

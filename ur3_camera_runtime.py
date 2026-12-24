@@ -1,4 +1,4 @@
-"""Main-thread MuJoCo execution of the original, camera-fed pencil LoopPlanner."""
+"""Main-thread MuJoCo execution of camera-fed grayscale and color pencil planners."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
@@ -87,6 +87,9 @@ class _PlanningBridge:
     def drawn(self, box: SketchBox, shape: tuple[int, int]) -> np.ndarray:
         return self.request("drawn", (box, shape))
 
+    def set_color(self, rgb) -> None:
+        self.request("color", tuple(float(channel) for channel in rgb))
+
     def held(self) -> TipState:
         return self._held
 
@@ -107,21 +110,26 @@ class _LiveGoal(ToneGoal):
 
 
 def _plan(bridge: _PlanningBridge, settings, pencil: PencilConfig,
-          cell: Workcell, target, placement: GlyphPlacement) -> None:
+          cell: Workcell, target, placement: GlyphPlacement, rgb: np.ndarray | None = None) -> None:
     # A call-only trace supplies cancellation points inside original planning code,
     # including before it reaches its first DrawingSource handshake. It never
     # interrupts bridge locks, NumPy internals, or any main-thread physics code.
     def cancel_at_call(frame, event, arg):
         if (event == "call" and bridge.cancelled.is_set()
-                and frame.f_globals.get("__name__", "").startswith(("ur3_draw.", "sketch_targets."))):
+                and frame.f_globals.get("__name__", "").startswith(
+                    ("ur3_draw.", "sketch_targets.", "color_planner"))):
             raise _Cancelled()
         return None
 
     sys.settrace(cancel_at_call)
     try:
-        planner = LoopPlanner(settings, pencil, cell, bridge)
-        planner.tone_goal = _LiveGoal(settings.goal, bridge)
-        planner.plan(target, placement)
+        if rgb is None:
+            planner = LoopPlanner(settings, pencil, cell, bridge)
+            planner.tone_goal = _LiveGoal(settings.goal, bridge)
+            planner.plan(target, placement)
+        else:
+            from color_planner import ColorPlanner
+            ColorPlanner(settings, pencil, cell, bridge).plan(rgb, placement)
         if not bridge.cancelled.is_set():
             bridge.requests.put(_Request("complete"))
     except _Cancelled:
@@ -206,7 +214,7 @@ class UR3CameraSimulation:
     """An online episode: one generator event per tick, no recorded playback.
 
     All public methods run on the creating main thread. The sole worker performs
-    only original planning computations and waits for the main-thread source.
+    only planning computations and waits for the main-thread source.
     """
 
     def __init__(self, root: Path, drawing: CameraDrawing | None = None) -> None:
@@ -225,6 +233,8 @@ class UR3CameraSimulation:
         brush = BrushConfig.load(root / BRUSH)
         self._nominal = PencilConfig.load(root / PENCIL)
         self._drawing = drawing if drawing is not None else load_drawing("geometry")
+        if self._drawing.tip_radius_m is not None:
+            self._nominal = replace(self._nominal, tip_radius=self._drawing.tip_radius_m)
         physical = replace(self._nominal,
                            wear_coefficient=self._nominal.wear_coefficient * self._drawing.deposition_gain)
         self._planning_cell = Workcell(root, brush, self._nominal, PencilSetup.plain())
@@ -301,8 +311,12 @@ class UR3CameraSimulation:
         self._ik_nonconverged = self._contact_steps = 0
         self._target_force = self._measured_force = self._force_offset = 0.0
         self._texture_dirty = True
-        self._source = CameraFeedbackSource(self._planning_cell, self._physical_cell, self._builder,
-                                             self._box, self._target.shape, None)
+        source_type = CameraFeedbackSource
+        if self._drawing.rgb is not None:
+            from color_feedback_runtime import ColorFeedbackSource
+            source_type = ColorFeedbackSource
+        self._source = source_type(self._planning_cell, self._physical_cell, self._builder,
+                                   self._box, self._target.shape, None)
         self._prepared = self._source.reset_steps()
         if next(self._prepared) != "initialise":
             raise RuntimeError("The camera source did not prepare its zero-step survey pose")
@@ -313,7 +327,8 @@ class UR3CameraSimulation:
         self._bridge = _PlanningBridge(self._source.held(), tuple(self._source.tray()))
         self._worker = threading.Thread(target=_plan, name="UR3CameraPlanner",
                                         args=(self._bridge, self._settings, self._nominal,
-                                              self._planning_cell, self._target, self._placement))
+                                              self._planning_cell, self._target, self._placement,
+                                              self._drawing.rgb))
         self._worker.start()
         self._status, self._phase = "running", "planning"
 
@@ -384,11 +399,17 @@ class UR3CameraSimulation:
                         self._bridge.requests.get_nowait()
                 except queue.Empty:
                     if wait:
-                        raise TimeoutError("Timed out waiting for the original camera planner") from None
+                        raise TimeoutError("Timed out waiting for the camera planner") from None
                     return False
                 if request.kind == "goal":
                     self._goal = request.value
                     self._score_observation()
+                    request.reply()
+                    return True
+                if request.kind == "color":
+                    self._source.set_color(request.value)
+                    self._texture_dirty = True
+                    self._phase = "select_color"
                     request.reply()
                     return True
                 if request.kind == "drawn":
@@ -442,6 +463,10 @@ class UR3CameraSimulation:
                     target_id=self._drawing.key, target_title=self._drawing.title,
                     target_description=self._drawing.description, target_shape=self._target.shape,
                     drawing_extent_mm=self._extent_mm,
+                    color_mode=self._drawing.rgb is not None,
+                    color_rgb=([round(255 * float(c)) for c in source.color_rgb]
+                               if self._drawing.rgb is not None else None),
+                    color_switches=source.color_switches if self._drawing.rgb is not None else 0,
                     step=self._step, total_steps=self._step if self._status == "complete" else None,
                     simulation_time_s=now, stroke_index=self._stroke_index,
                     strokes_total=self._settings.max_strokes, strokes_started=self._strokes_started,
@@ -462,24 +487,29 @@ class UR3CameraSimulation:
             return self._ink_panel
         panel = Image.new("RGB", (640, 366), (241, 244, 248))
         draw = ImageDraw.Draw(panel)
-        draw.text((16, 12), "Exact planner ToneGoal" if self._goal is not None else "Input target (goal pending)",
-                  fill=(25, 35, 50))
+        color = self._drawing.rgb is not None
+        target = self._drawing.rgb if color else self._target.darkness
+        title = "RGB drawing target" if color else (
+            "Exact planner ToneGoal" if self._goal is not None else "Input target (goal pending)")
+        draw.text((16, 12), title, fill=(25, 35, 50))
         draw.text((336, 12), "Latest camera observation", fill=(25, 35, 50))
         reading = self._source.latest_observation
         height, width = self._target.shape
         scale = 288.0 / max(height, width)
         tile_size = (max(1, round(width * scale)), max(1, round(height * scale)))
-        for x, values in ((16, self._goal if self._goal is not None else self._target.darkness), (336, reading)):
+        for x, values in ((16, self._goal if self._goal is not None else target), (336, reading)):
             left, top = x + (288 - tile_size[0]) // 2, 40 + (288 - tile_size[1]) // 2
             if values is None:
                 draw.rectangle((left, top, left + tile_size[0] - 1, top + tile_size[1] - 1),
                                fill=(225, 230, 237))
                 draw.text((left + 12, 172), "Waiting for camera capture", fill=(65, 75, 90))
             else:
-                gray = np.rint(255.0 * (1.0 - np.clip(values, 0.0, 1.0))).astype(np.uint8)
-                tile = Image.fromarray(gray).resize(tile_size, Image.Resampling.NEAREST)
+                pixels = np.clip(values, 0.0, 1.0) if color else 1.0 - np.clip(values, 0.0, 1.0)
+                pixels = np.rint(255.0 * pixels).astype(np.uint8)
+                tile = Image.fromarray(pixels).resize(tile_size, Image.Resampling.NEAREST)
                 panel.paste(tile, (left, top))
-        draw.text((16, 342), "Darkness: white 0, black 1", fill=(65, 75, 90))
+        draw.text((16, 342), "RGB pigment layers / virtual color" if color else "Darkness: white 0, black 1",
+                  fill=(65, 75, 90))
         if reading is not None:
             observation = self._source.snapshots[-1]
             label = f"Capture {observation['index']} at {observation['time_s']:.2f}s; age in live status"

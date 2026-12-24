@@ -79,7 +79,7 @@ class CameraFeedbackSource:
         # Dynamics never render observations or upload textures per control row.
         with ExitStack() as resources:
             self.rig = DrawingRig(physical_cell, scene, CameraRenderer(model, {}),
-                                  DrawingRig.tool_ink(physical_cell, scene, "pencil"), command_delay=0)
+                                  self._make_ink(physical_cell, scene), command_delay=0)
             resources.callback(self.rig.close)
             self.renderer = CameraRenderer(model, {CAM_HIGH: FEEDBACK_SIZE})
             resources.callback(self.renderer.close)
@@ -108,6 +108,10 @@ class CameraFeedbackSource:
         self.latest_image: np.ndarray | None = None
         self._warm: np.ndarray | None = None
         self._tip = self.survey.copy()
+
+    def _make_ink(self, cell: Workcell, scene):
+        """Build execution ink without changing contact, force or camera mechanics."""
+        return DrawingRig.tool_ink(cell, scene, "pencil")
 
     def metadata(self) -> dict:
         return dict(camera=CAM_HIGH, camera_size=list(FEEDBACK_SIZE), camera_fovy_deg=self.camera_fovy_deg,
